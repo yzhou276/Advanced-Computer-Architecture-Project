@@ -10,8 +10,7 @@ src/processor/
 └── tests/         Standalone CPU correctness checks
 ```
 
-OpenMP can add a source under `src/cpu/`. CUDA can add a sibling
-`src/cuda/` directory, with shared interfaces under `include/`.
+The OpenMP backend and its interface live in `openMP/`.
 The fixed-point rules and raw-frame input utilities live in `include/`.
 
 ## Build and run the serial reference
@@ -98,6 +97,47 @@ threaded mode's one-time serial comparison. A single threaded mode leaves
 speedup and efficiency blank. Run all modes to compute those values against
 the measured serial baseline on the same machine.
 
+## OpenMP benchmark
+
+Build with the same optimization flags and enable OpenMP. Run from the
+repository root on Jetson or Linux.
+
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -pedantic -pthread -fopenmp \
+    -Isrc/processor/include -Isrc/processor/openMP \
+    src/processor/benchmarks/benchmark_cpu.cpp src/processor/src/cpu/sobel_cpu.cpp \
+    src/processor/src/cpu/sobel_cpu_threaded.cpp src/processor/openMP/sobel_openmp.cpp \
+    -o benchmark_cpu_openmp
+./benchmark_cpu_openmp src/img/original/annapolis_dock_640x480_rgb888.raw \
+    300 openmp 10 > openmp_results.csv
+```
+
+The `openmp` mode measures serial, the existing std::thread configurations,
+and OpenMP with 1 through 6 requested threads, all three schedules, and both
+region variants. Static is the API default and uses contiguous row blocks.
+Dynamic uses one-row chunks and guided uses a one-row minimum. The shared
+region has a barrier after grayscale so every Sobel row can read its halo.
+The benchmark disables dynamic adjustment of team size. The CSV records the
+requested and actual team sizes for each stage and uses the actual size for
+parallel efficiency. The final argument sets the warmup count and accepts
+zero. Trials must be positive.
+
+Standalone grayscale and Sobel rows measure calls that each enter and
+leave their own parallel region. For the separate variant, combined latency
+spans those two calls. For the shared variant, combined latency comes from
+a separately timed call that enters one region and includes the grayscale
+barrier. Its standalone stage rows still measure the individual stage APIs.
+All timings use host wall-clock time and include the OpenMP schedule setup,
+team entry and exit, and synchronization. Each run reuses allocated buffers
+and excludes file I/O, correctness checks, console output, and camera
+capture. The benchmark checks all three output planes against serial before
+timing each configuration.
+
+Keep the build command and the benchmark's stderr with the CSV. On Jetson,
+record the CPU and power settings with `lscpu`, `nvpmodel -q`, and
+`jetson_clocks --show`. Record any affinity settings such as
+`OMP_PROC_BIND` and `OMP_PLACES` when comparing runs.
+
 ## CPU correctness tests
 
 The test compares grayscale, scaled Sobel, and thresholded edges byte for
@@ -110,5 +150,19 @@ g++ -std=c++17 -O2 -Wall -Wextra -pedantic -pthread -Isrc/processor/include \
     src/processor/tests/test_cpu.cpp src/processor/src/cpu/sobel_cpu.cpp \
     src/processor/src/cpu/sobel_cpu_threaded.cpp -o test_cpu
 ./test_cpu src/img/original/annapolis_dock_640x480_rgb888.raw \
+    src/img/original/JWST_first_image_640x480_rgb888.raw
+```
+
+To include OpenMP, build and run the same test with the backend linked.
+The OpenMP checks cover every thread count, schedule, and region variant,
+including uneven row division and images with no valid Sobel neighborhoods.
+
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -pedantic -pthread -fopenmp \
+    -Isrc/processor/include -Isrc/processor/openMP \
+    src/processor/tests/test_cpu.cpp src/processor/src/cpu/sobel_cpu.cpp \
+    src/processor/src/cpu/sobel_cpu_threaded.cpp src/processor/openMP/sobel_openmp.cpp \
+    -o test_cpu_openmp
+./test_cpu_openmp src/img/original/annapolis_dock_640x480_rgb888.raw \
     src/img/original/JWST_first_image_640x480_rgb888.raw
 ```
