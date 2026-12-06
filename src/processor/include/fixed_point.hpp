@@ -10,6 +10,12 @@
 
 namespace processor {
 
+#if defined(__CUDACC__)
+#define PROCESSOR_HOST_DEVICE __host__ __device__
+#else
+#define PROCESSOR_HOST_DEVICE
+#endif
+
 // Frame layout: all CPU implementations consume the same packed RGB888 geometry.
 constexpr std::size_t width = 640;
 constexpr std::size_t height = 480;
@@ -31,7 +37,7 @@ constexpr std::uint16_t sobel_threshold = 200;
  * @param rgb Pointer to three consecutive bytes in R, G, B order.
  * @return Unsigned 8-bit grayscale.
  */
-inline std::uint8_t grayscale_pixel(const std::uint8_t* rgb) {
+PROCESSOR_HOST_DEVICE inline std::uint8_t grayscale_pixel(const std::uint8_t* rgb) {
     // The largest sum is 65280, so its upper byte is the truncated result.
     const std::uint32_t sum = std::uint32_t{grayscale_red} * rgb[0]
         + std::uint32_t{grayscale_green} * rgb[1] + std::uint32_t{grayscale_blue} * rgb[2];
@@ -46,7 +52,7 @@ inline std::uint8_t grayscale_pixel(const std::uint8_t* rgb) {
  * @param bottom Pointer to the leftmost pixel in the bottom row.
  * @return Unsigned magnitude in the MATLAB reference's 12-bit range.
  */
-inline std::uint16_t sobel_magnitude(const std::uint8_t* top,
+PROCESSOR_HOST_DEVICE inline std::uint16_t sobel_magnitude(const std::uint8_t* top,
                                      const std::uint8_t* middle,
                                      const std::uint8_t* bottom) {
     // Each gradient is in [-1020, 1020] and fits in the reference's signed 11 bits.
@@ -62,7 +68,7 @@ inline std::uint16_t sobel_magnitude(const std::uint8_t* top,
  * @param magnitude Unscaled Sobel magnitude.
  * @return The upper eight bits of the magnitude.
  */
-inline std::uint8_t scale_sobel(std::uint16_t magnitude) {
+PROCESSOR_HOST_DEVICE inline std::uint8_t scale_sobel(std::uint16_t magnitude) {
     return static_cast<std::uint8_t>(magnitude >> sobel_shift);
 }
 
@@ -71,9 +77,11 @@ inline std::uint8_t scale_sobel(std::uint16_t magnitude) {
  * @param magnitude Unscaled Sobel magnitude.
  * @return 255 above 200, otherwise zero.
  */
-inline std::uint8_t threshold_sobel(std::uint16_t magnitude) {
+PROCESSOR_HOST_DEVICE inline std::uint8_t threshold_sobel(std::uint16_t magnitude) {
     return magnitude > sobel_threshold ? 255 : 0;
 }
+
+#undef PROCESSOR_HOST_DEVICE
 
 } // namespace processor
 

@@ -4,18 +4,17 @@
  */
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <chrono>
 #include <iomanip>
 #include <iostream>
 #include <memory>
-#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "raw_input.hpp"
+#include "benchmark_common.hpp"
 #include "sobel_cpu.hpp"
 #include "sobel_cpu_threaded.hpp"
 
@@ -32,7 +31,12 @@
 namespace {
 
 // Benchmark configuration and output buffers
-using Clock = std::chrono::steady_clock;
+using processor::benchmark::Clock;
+using processor::benchmark::TimingSummary;
+using processor::benchmark::measure;
+using processor::benchmark::mismatch_count;
+using processor::benchmark::parse_count;
+using processor::benchmark::print_metrics;
 using Plane = std::array<std::uint8_t, processor::pixel_count>;
 constexpr std::array<std::size_t, 5> worker_counts{1, 2, 3, 4, 6};
 constexpr std::size_t default_warmups = 10;
@@ -45,16 +49,6 @@ struct Outputs {
     alignas(64) Plane sobel;
     alignas(64) Plane edges;
 };
-
-/**
- * @brief Hold mean and median wall-clock latency in milliseconds per frame.
- */
-struct Latency {
-    double mean;
-    double median;
-};
-
-using TimingSummary = std::array<Latency, 3>;
 
 // Processing: a count of zero selects the original serial implementation.
 std::array<double, 3> process(const std::uint8_t* rgb, Outputs& output,
@@ -78,71 +72,15 @@ std::array<double, 3> process(const std::uint8_t* rgb, Outputs& output,
             Milliseconds(end - start).count()};
 }
 
-// Validation: compare every output byte outside the measured trials.
-std::size_t mismatch_count(const Plane& expected, const Plane& actual) {
-    std::size_t mismatches = 0;
-    for (std::size_t i = 0; i < expected.size(); ++i) {
-        mismatches += expected[i] != actual[i];
-    }
-    return mismatches;
-}
-
-// Measurement: reuse buffers and reserve samples before the timed frames.
-template <typename Process>
-std::array<Latency, 3> measure(const Process& run, std::size_t trials,
-                               std::size_t warmups) {
-    std::array<std::vector<double>, 3> samples;
-    for (auto& stage : samples) {
-        stage.reserve(trials);
-    }
-    for (std::size_t i = 0; i < warmups; ++i) {
-        run();
-    }
-    for (std::size_t i = 0; i < trials; ++i) {
-        const auto elapsed = run();
-        for (std::size_t stage = 0; stage < samples.size(); ++stage) {
-            samples[stage].push_back(elapsed[stage]);
-        }
-    }
-
-    std::array<Latency, 3> summary{};
-    const auto middle = trials / 2;
-    for (std::size_t stage = 0; stage < samples.size(); ++stage) {
-        auto& times = samples[stage];
-        std::sort(times.begin(), times.end());
-        const auto mean = std::accumulate(times.begin(), times.end(), 0.0)
-            / static_cast<double>(trials);
-        const auto median = (times[(trials - 1) / 2] + times[middle]) / 2.0;
-        summary[stage] = {mean, median};
-    }
-    return summary;
-}
-
 // CSV reporting: share the historical metric columns with the SIMD experiments.
 constexpr std::array<const char*, 3> stages{"grayscale", "sobel", "combined"};
-
-void print_metrics(std::string_view mode, std::size_t i, const Latency& latency,
-                   const TimingSummary* baseline, double efficiency_threads) {
-    const auto [mean, median] = latency;
-    std::cout << mode << ',' << stages[i] << ',' << mean << ',' << median << ','
-              << 1000.0 / mean << ',' << 1000.0 / median << ',';
-    if (baseline != nullptr) {
-        const auto speedup = (*baseline)[i].median / median;
-        std::cout << speedup << ',';
-        if (efficiency_threads > 0) {
-            std::cout << 100.0 * speedup / efficiency_threads;
-        }
-    } else {
-        std::cout << ',';
-    }
-}
 
 void print_summary(std::string_view mode, std::size_t workers,
                    const TimingSummary& summary, const TimingSummary* baseline,
                    const std::array<int, 3>* actual_threads = nullptr) {
     for (std::size_t i = 0; i < stages.size(); ++i) {
         const double actual = actual_threads ? (*actual_threads)[i] : workers;
-        print_metrics(mode, i, summary[i], baseline, actual);
+        print_metrics(mode, stages[i], summary[i], baseline ? &(*baseline)[i] : nullptr, actual);
         if (actual_threads) {
             std::cout << ',' << workers << ',' << (*actual_threads)[i];
         }
@@ -190,7 +128,7 @@ std::array<double, 3> process_openmp(const std::uint8_t* rgb, Outputs& output,
 
 // Validate each region variant before collecting timing samples.
 void benchmark_openmp(const std::uint8_t* rgb, const Outputs& reference, Outputs& output,
-                      const std::array<Latency, 3>& baseline, std::size_t trials,
+                      const TimingSummary& baseline, std::size_t trials,
                       std::size_t warmups) {
     using Schedule = processor::OpenMpSchedule;
     constexpr std::array schedules{Schedule::static_rows, Schedule::dynamic_rows,
@@ -279,7 +217,7 @@ void print_dlp_summary(const DlpVariant& variant, int threads, const std::array<
                        std::size_t trials, std::size_t warmups) {
     for (std::size_t i = 0; i < stages.size(); ++i) {
         const double median = summary[i].median;
-        print_metrics(variant.mode, i, summary[i], &serial, one_thread ? teams[i] : 0);
+        print_metrics(variant.mode, stages[i], summary[i], &serial[i], one_thread ? teams[i] : 0);
         std::cout << ',' << threads << ',' << teams[i] << ',' << variant.vectorization
                   << ',' << schedule << ',' << (i == 2 ? region : "standalone")
                   << ',' << trials << ',' << warmups << ",\"-std=c++17 "
@@ -428,17 +366,6 @@ void benchmark_dlp(std::string_view mode, const std::uint8_t* rgb, const Outputs
 }
 #endif
 
-// Argument parsing: require a positive integer with no trailing characters.
-std::size_t parse_count(std::string_view text, bool allow_zero = false) {
-    std::size_t value = 0;
-    const auto end = text.data() + text.size();
-    const auto result = std::from_chars(text.data(), end, value);
-    if (result.ec != std::errc{} || result.ptr != end || (!allow_zero && value == 0)) {
-        throw std::invalid_argument("Invalid benchmark count: " + std::string(text));
-    }
-    return value;
-}
-
 } // namespace
 
 /**
@@ -513,7 +440,7 @@ int main(int argc, char* argv[]) {
             return 0;
         }
 #endif
-        std::array<Latency, 3> baseline{};
+        TimingSummary baseline{};
         if (selected == 0) {
             baseline = measure([&] { return process(rgb.data(), *reference, 0); },
                                trials, warmups);

@@ -290,3 +290,114 @@ The AArch64 suite passed under UBSan, and a separate guard-page check covered
 widths 1 through 65 and heights 1 through 13 with buffers at either page
 boundary. The local QEMU setup faulted even on a minimal ASan probe, so
 AddressSanitizer validation remains pending.
+
+## Basic CUDA on Jetson Orin Nano
+
+Build from the repository root with CUDA's `nvcc` and a supported C++17 GCC.
+The Makefile targets Orin's `sm_87` by default. The existing CPU builds run
+independently of CUDA.
+
+```sh
+nvcc --version
+make -f src/processor/cuda/basic/Makefile -j6
+image=src/img/original/JWST_first_image_640x480_rgb888.raw
+gpu=./build/processor-cuda/benchmark_gpu_cuda
+"$gpu" "$image" 1 check 0
+
+"$gpu" "$image" 1000 basic 10 > cuda_basic_1000.csv 2> cuda_basic_1000.log
+"$gpu" "$image" 1000 basic_sweep 10 > cuda_sweep_1000.csv 2> cuda_sweep_1000.log
+"$gpu" "$image" 1000 basic 10 32x8 > cuda_32x8_1000.csv 2> cuda_32x8_1000.log
+```
+
+The arguments are input, timed trials (default 1,000), mode (default
+`basic`), warmups (default 10), and an optional block as `XxY`.
+`basic` defaults to 16×16. `basic_sweep` tests 8×8, 16×8, 16×16, 32×4,
+32×8, and 32×16, using the same shape for both kernels in each pass.
+`check` runs the supplied fixture and synthetic black, white, edge,
+threshold, and seeded random inputs across the sweep. Its trial and
+warmup arguments are positional placeholders. Specify a block in
+`check` to test just that shape. The fixture loader expects a 640×480
+RGB888 frame. The CUDA processor itself accepts other positive dimensions
+within allocation and device grid limits.
+
+Record the input, GPU diagnostics from stderr, `nvpmodel -q`,
+`jetson_clocks --show`, CPU affinity, and build command. Repeat the
+sweep into distinct files to check run-to-run variation. The build uses
+`-O3 -lineinfo -arch=sm_87` for CUDA. AArch64 CPU references default to
+`-mcpu=cortex-a78ae`; if GCC rejects that name, set
+`CPU_TARGET_FLAGS=-march=armv8-a` with a fresh build directory.
+
+### Execution and timing
+
+Each CUDA thread writes one pixel of grayscale or one pixel of both
+Sobel output planes. A 2D grid covers the image with ceiling division
+and bounds checks. The x index varies fastest in a block, so neighboring
+x threads access consecutive output locations and nearby input bytes.
+At 640×480, a 16×16 block gives a 40×30 grid with 1,200 blocks,
+307,200 logical threads, and 9,600 logical warps at 32 threads per warp.
+Logical grid size describes the launch. The GPU schedules the work on
+its streaming multiprocessors.
+
+RGB888, the intermediate grayscale plane, and both Sobel outputs use
+preallocated global-memory buffers. The kernels call the same integer
+helpers as the CPU reference. Each interior Sobel thread reads its
+3×3 neighborhood from global memory and each border thread writes zeros.
+Both kernels run in the same default stream, which orders grayscale
+before Sobel. The combined pass keeps grayscale on the GPU between launches.
+
+| CSV timing scope | Measurement boundary |
+| --- | --- |
+| `kernel` | CUDA events around grayscale, Sobel, or the ordered two-kernel sequence with inputs already on the GPU |
+| `gpu_resident_host_wall` | Host wall-clock time from submitting both kernels through stream synchronization |
+| `transfer`, `h2d` | Host wall-clock time for explicit RGB upload and synchronization, 921,600 bytes |
+| `transfer`, `d2h` | Host wall-clock time for downloading grayscale, scaled magnitude, and edges and synchronizing, 921,600 bytes |
+| `host_to_host` | Host wall-clock time for RGB upload, both kernels, all three downloads, and synchronization, 1,843,200 copied bytes |
+
+All copies use ordinary pageable host memory. The Jetson's shared
+physical DRAM still incurs the logical CUDA copy costs measured here.
+Events, allocations, file I/O, validation, and camera capture are outside
+the timed passes. The combined event pass uses one event pair around both
+launches. Host-wall and event timings use different clocks and boundaries.
+
+CSV goes to stdout and diagnostics to stderr. In addition to the common
+latency and FPS fields, the CSV records timing scope, block and per-grid
+geometry, copy bytes, median pixel throughput, and speedups against
+contemporaneous serial and controlled scalar runs. On AArch64 the
+benchmark also measures the existing six-thread OpenMP + NEON processor
+and records its actual team size. On other hosts the optimized CPU
+speedup column is blank. Use the `host_to_host` row for end-to-end
+processor comparisons. Kernel-only and resident host-wall speeds
+describe GPU-resident workloads. Transfer rows have no CPU-relative
+speedup, and GPU rows have no CPU parallel efficiency.
+
+### Correctness and profiling
+
+Run with the same fixture and block configuration when comparing tooling
+output. For performance, use the ordinary benchmark commands above.
+
+```sh
+compute-sanitizer --tool memcheck --error-exitcode 1 \
+    "$gpu" "$image" 1 check 0 17x9
+
+nsys profile --trace=cuda,osrt -o cuda_basic_timeline \
+    "$gpu" "$image" 3 basic 1
+
+ncu --list-sections
+ncu --query-metrics
+ncu --kernel-name-base function \
+    --kernel-name 'regex:(grayscale_basic_kernel|sobel_basic_kernel)' \
+    --launch-count 4 --section LaunchStats --section Occupancy \
+    -o cuda_basic_kernels "$gpu" "$image" 3 basic 1
+```
+
+Use the Systems timeline to examine launch, copy, and synchronization
+boundaries. Use the available Compute sections for occupancy, registers,
+warp stalls, and memory/cache behavior. Tool versions, GPU counter
+permissions, and available sections vary by JetPack installation.
+See the [Nsight Systems guide](https://docs.nvidia.com/nsight-systems/UserGuide/index.html)
+and [Nsight Compute CLI guide](https://docs.nvidia.com/nsight-compute/NsightComputeCli/).
+
+Local GPU tests exercised both fixtures and odd image and block dimensions
+on an RTX 3080. The local WSL GPU debugger blocked Compute Sanitizer
+initialization. Run the sanitizer check, correctness tests, and timing and
+profiling sweeps on Jetson.
