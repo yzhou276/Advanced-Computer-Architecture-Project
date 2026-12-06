@@ -1,13 +1,23 @@
 /**
  * @file test_cpu.cpp
- * @brief Compare std::thread and optional OpenMP processing with the serial reference.
+ * @brief Compare CPU threading and optional data-parallel processing with serial.
  */
 #include <algorithm>
 #include <array>
 #include <exception>
 #include <iostream>
+#include <string>
 #include <string_view>
 #include <vector>
+
+#ifdef PROCESSOR_DLP
+#include <random>
+#include "dlp_processor.hpp"
+#endif
+
+#ifdef PROCESSOR_DLP_OPENMP
+#include "dlp_openmp.hpp"
+#endif
 
 #include "raw_input.hpp"
 #include "sobel_cpu.hpp"
@@ -82,17 +92,93 @@ bool compare_openmp(const Plane& rgb, const std::array<Plane, 3>& expected,
     return passed;
 }
 
+#endif
+
+#ifdef PROCESSOR_DLP
+// Exercise both stages independently against the serial grayscale and Sobel planes.
+bool compare_dlp(const Plane& rgb, const std::array<Plane, 3>& expected,
+                 std::string_view name, int columns, int rows) {
+    struct Variant {
+        const processor::DlpRows& kernels;
+        const char* label;
+    };
+    const Variant variants[]{
+        {processor::scalar_rows, "scalar"},
+        {processor::auto_vectorized_rows, "auto_vectorized"},
+        {processor::omp_simd_rows, "omp_simd"},
+#ifdef PROCESSOR_NEON
+        {processor::neon_rows, "neon"},
+#endif
+    };
+    std::array<Plane, 3> actual;
+    bool passed = true;
+    for (const auto& variant : variants) {
+        for (auto& plane : actual) {
+            plane.assign(expected[0].size(), 0xA5);
+        }
+        processor::grayscale_dlp(variant.kernels, rgb.data(), actual[0].data(), columns, rows);
+        processor::sobel_dlp(variant.kernels, expected[0].data(), actual[1].data(),
+                             actual[2].data(), columns, rows);
+        passed &= compare_outputs(expected, actual, name, variant.label, 1);
+    }
+#ifdef PROCESSOR_DLP_OPENMP
+    // Verify all team sizes, including uneven row splits and teams larger than the image.
+    for (const Variant variant : {Variant{processor::scalar_rows, "openmp_scalar"},
+                                  Variant{processor::neon_rows, "openmp_neon"}}) {
+        for (int threads = 1; threads <= 6; ++threads) {
+            const processor::OpenMpConfig config{threads, processor::OpenMpSchedule::static_rows,
+                                                 columns, rows};
+            for (auto& plane : actual) {
+                std::fill(plane.begin(), plane.end(), 0xA5);
+            }
+            const int gray_team = processor::grayscale_dlp_openmp(
+                variant.kernels, rgb.data(), actual[0].data(), config);
+            const int sobel_team = processor::sobel_dlp_openmp(
+                variant.kernels, expected[0].data(), actual[1].data(), actual[2].data(), config);
+            passed &= compare_outputs(expected, actual, name,
+                                      std::string(variant.label) + " separate", threads);
+            for (auto& plane : actual) {
+                std::fill(plane.begin(), plane.end(), 0xA5);
+            }
+            const int shared_team = processor::pipeline_dlp_openmp(
+                variant.kernels, rgb.data(), actual[0].data(), actual[1].data(),
+                actual[2].data(), config);
+            passed &= compare_outputs(expected, actual, name,
+                                      std::string(variant.label) + " shared", threads);
+            if (gray_team != threads || sobel_team != threads || shared_team != threads) {
+                std::cerr << variant.label << " requested " << threads << " threads, got "
+                          << gray_team << ", " << sobel_team << ", " << shared_team << '\n';
+                passed = false;
+            }
+        }
+    }
+#endif
+    return passed;
+}
+#endif
+
+#if defined(_OPENMP) || defined(PROCESSOR_DLP)
 // Embed a small image in the fixed-size serial frame and extract its valid interior.
 bool compare_small_frame(int columns, int rows, std::string_view name) {
     const auto pixels = static_cast<std::size_t>(columns) * rows;
     Plane rgb(pixels * processor::rgb_bytes_per_pixel);
     Plane padded(processor::rgb_frame_bytes);
+#ifdef PROCESSOR_DLP
+    std::mt19937 generator(712);
+#endif
     for (int row = 0; row < rows; ++row) {
         for (int col = 0; col < columns; ++col) {
             const auto source = (row * columns + col) * processor::rgb_bytes_per_pixel;
             const auto target = (row * processor::width + col) * processor::rgb_bytes_per_pixel;
+#ifdef PROCESSOR_DLP
+            for (std::size_t channel = 0; channel < processor::rgb_bytes_per_pixel; ++channel) {
+                rgb[source + channel] = padded[target + channel] =
+                    static_cast<std::uint8_t>(generator() & 255u);
+            }
+#else
             rgb[source] = padded[target] = row < rows / 2 ? 0 : 255;
             rgb[source + 1] = padded[target + 1] = col < columns / 2 ? 0 : 255;
+#endif
         }
     }
 
@@ -117,7 +203,14 @@ bool compare_small_frame(int columns, int rows, std::string_view name) {
             }
         }
     }
-    return compare_openmp(rgb, expected, name, columns, rows);
+    bool passed = true;
+#ifdef _OPENMP
+    passed &= compare_openmp(rgb, expected, name, columns, rows);
+#endif
+#ifdef PROCESSOR_DLP
+    passed &= compare_dlp(rgb, expected, name, columns, rows);
+#endif
+    return passed;
 }
 #endif
 
@@ -151,6 +244,9 @@ bool compare_frame(const Plane& rgb, std::string_view name) {
     }
 #ifdef _OPENMP
     passed &= compare_openmp(rgb, serial, name, processor::width, processor::height);
+#endif
+#ifdef PROCESSOR_DLP
+    passed &= compare_dlp(rgb, serial, name, processor::width, processor::height);
 #endif
     return passed;
 }
@@ -190,12 +286,28 @@ int main(int argc, char* argv[]) {
         }
         passed &= compare_frame(rgb, "vertical edge");
 
-#ifdef _OPENMP
+#if defined(_OPENMP) || defined(PROCESSOR_DLP)
         passed &= compare_small_frame(7, 11, "7 x 11");
         passed &= compare_small_frame(3, 3, "3 x 3");
         passed &= compare_small_frame(1, 1, "1 x 1");
         passed &= compare_small_frame(2, 7, "2 x 7");
         passed &= compare_small_frame(7, 2, "7 x 2");
+#endif
+#ifdef PROCESSOR_DLP
+        // An equal-channel horizontal step of 49, 50, or 51 gives |Gy| 196, 200, or 204.
+        std::fill(rgb.begin(), rgb.end(), 0);
+        for (std::size_t row = processor::height / 2; row < processor::height; ++row) {
+            for (std::size_t col = 0; col < processor::width; ++col) {
+                const auto pixel = (row * processor::width + col) * processor::rgb_bytes_per_pixel;
+                const auto level = static_cast<std::uint8_t>(49 + col / 220);
+                std::fill_n(rgb.begin() + pixel, processor::rgb_bytes_per_pixel, level);
+            }
+        }
+        passed &= compare_frame(rgb, "threshold at 200");
+        // Bracket the first Sobel and grayscale vectors and include multi-vector tails.
+        for (const int columns : {9, 10, 11, 15, 16, 17, 18, 31, 32, 33}) {
+            passed &= compare_small_frame(columns, 11, std::to_string(columns) + " x 11 random");
+        }
 #endif
         for (int i = 1; i < argc; ++i) {
             passed &= compare_frame(processor::read_rgb(argv[i]), argv[i]);

@@ -11,6 +11,7 @@ src/processor/
 ```
 
 The OpenMP backend and its interface live in `openMP/`.
+The controlled scalar and ARM NEON experiments live in `neon/`.
 The fixed-point rules and raw-frame input utilities live in `include/`.
 
 ## Build and run the serial reference
@@ -166,3 +167,126 @@ g++ -std=c++17 -O2 -Wall -Wextra -pedantic -pthread -fopenmp \
 ./test_cpu_openmp src/img/original/annapolis_dock_640x480_rgb888.raw \
     src/img/original/JWST_first_image_640x480_rgb888.raw
 ```
+
+## ARM NEON on Jetson Orin Nano
+
+Build from the repository root with GNU Make and AArch64 GCC. The default target
+flags tune for the Cortex-A78AE. If the Jetson's GCC rejects that CPU name, use
+`TARGET_FLAGS=-march=armv8-a` with a fresh build directory for all variants in
+the comparison. On other architectures the default build produces the existing
+CPU executables, and the explicit `neon` target requires an AArch64 compiler.
+
+```sh
+make -f src/processor/neon/Makefile -j6 neon assembly
+./build/processor-neon/test_cpu_neon \
+    src/img/original/JWST_first_image_640x480_rgb888.raw \
+    src/img/original/annapolis_dock_640x480_rgb888.raw
+
+OMP_PROC_BIND=false \
+    ./build/processor-neon/benchmark_cpu_neon \
+    src/img/original/JWST_first_image_640x480_rgb888.raw \
+    1000 dlp 10 > neon_dlp_1000.csv
+```
+
+`dlp` compares the existing serial and manual threading paths, controlled
+scalar, compiler auto-vectorization, `omp simd`, explicit NEON, and three
+static OpenMP sweeps with 1 through 6 requested threads. The sweeps use the
+existing OpenMP loops, controlled scalar row kernels, or explicit NEON row
+kernels. To select a smaller experiment, replace `dlp` with `scalar`,
+`auto_vectorized`, `omp_simd`, `neon`, `openmp_scalar`, or `openmp_neon`.
+Each selection measures existing serial and controlled scalar as baselines.
+The original `all`, `serial`, numeric worker counts, and `openmp` retain their
+existing CSV formats and mode selection. For trial-count sensitivity, repeat
+with `100`, `500`, `1000`, `2000`, and `5000` trials and distinct output filenames.
+Record the GCC version, build command, power mode, CPU clocks, and affinity
+alongside the CSV. Leave OpenMP binding disabled for the full sweep so the
+manual workers can inherit the process's CPU affinity without an OpenMP
+binding narrowing it.
+
+### Row kernels and assembly
+
+Each NEON grayscale iteration loads 48 interleaved bytes with `vld3q_u8`,
+deinterleaves 16 pixels and computes two eight-lane unsigned 16-bit sums.
+The maximum sum is 65,280. A shift by eight truncates before storing 16
+grayscale bytes. The row finishes with the common scalar kernel if fewer
+than 16 pixels remain.
+
+Sobel advances eight output pixels at a time. Overlapping eight-byte loads
+from the top, middle, and bottom rows supply each lane's 3 × 3 window. The
+positive side sums fit in signed 16 bits and the gradient differences span
+−1,020 to +1,020. The sum of absolute gradients is bounded by 2,040. The kernel
+shifts the magnitude by four and compares the unscaled magnitude strictly
+against 200. Each vector has a valid right-hand neighbor, remaining interior
+pixels go through the shared scalar math, and the traversal zeros the entire
+one-pixel border. Images narrower or shorter than three pixels have zero Sobel
+outputs. OpenMP assigns complete output rows and its shared pipeline waits at
+the grayscale barrier before reading neighboring rows.
+
+The three compiler-driven variants build the same row source in separate
+objects at `-O3`. Controlled scalar disables GCC loop and SLP vectorization,
+auto-vectorization enables `-ftree-vectorize`, and the directive build also
+enables `-fopenmp-simd` and marks the inner loops. The directive mode uses one
+CPU thread. The manual NEON object disables compiler vectorization so its
+scalar tails stay scalar and the packed operations come from the intrinsics.
+Historical CPU kernels keep `-O2`. The OpenMP row wrappers for the DLP
+experiments use `-O3 -fopenmp` with either the controlled scalar or NEON
+object linked separately.
+
+`make assembly` with the same Makefile writes disassembly to
+`build/processor-neon/*.asm`. GCC emits `*.vec.txt` reports for the existing
+serial, auto-vectorized, and directive builds. AArch64 GCC 13.3 reported no
+vectorized loops for the existing serial implementation at `-O2`, with
+diagnostics about alias checks and Sobel access patterns. It reported 16-byte
+and 8-byte vector paths for both row loops in the auto-vectorized and
+directive builds. Their reports also contain failed intermediate attempts,
+including a multiple-data-reference diagnostic during RGB load analysis.
+The controlled scalar row disassembly contained no packed vector operations.
+Representative instructions from the manual NEON object were:
+
+```asm
+ld3     {v4.16b-v6.16b}, [x4], #48
+umull   v0.8h, v4.8b, v20.8b
+umlal2  v1.8h, v5.16b, v16.16b
+uaddl   v3.8h, v1.8b, v2.8b
+abs     v0.8h, v0.8h
+cmhi    v1.8h, v0.8h, v17.8h
+shrn    v0.8b, v0.8h, #4
+```
+
+Instruction selection and compiler diagnostics can vary by GCC release.
+
+### Timing and CSV
+
+The benchmark uses the fixed 640 × 480 RGB888 frame and preallocated buffers.
+It measures mean and median wall-clock latency and derives FPS from
+processing time. Standalone OpenMP stage timings include team entry and exit.
+The combined OpenMP timing measures one shared region, including the
+interstage barrier. The serial, manual-thread, and single-thread SIMD combined
+measurements span their grayscale and Sobel calls. File I/O, allocations,
+console output, pixel comparisons, and camera capture are outside the samples.
+
+The DLP CSV preserves the existing leading metric columns and appends
+requested and actual team sizes, vectorization mode, schedule, region, trial
+and warmup counts, kernel compiler flags, and these median-based metrics:
+
+| Field | Calculation |
+| --- | --- |
+| `median_speedup` | Existing serial latency divided by mode latency |
+| `scalar_relative_speedup` | Controlled scalar latency divided by mode latency |
+| `normalized_scaling_speedup` | The same threaded implementation at one thread divided by its latency at N threads |
+| `scaling_efficiency_pct` | 100 × normalized scaling speedup divided by actual team size |
+
+Thread efficiency fields are blank for single-thread-only variants.
+`scalar_relative_speedup` measures single-core DLP for the single-thread SIMD
+rows and combined TLP plus DLP for OpenMP + NEON. The `compiler_flags` field
+describes the default kernel build flags. Retain the build command if passing
+custom `CPPFLAGS` or `CXXFLAGS`.
+
+Correctness and instruction checks can run under AArch64 emulation. Use the
+physical Jetson for timing and CPU-counter comparisons. The benchmark stays
+at 640 × 480, while the correctness suite also exercises minimum dimensions,
+SIMD tails, uneven row divisions, and values around the edge threshold.
+The AArch64 suite passed under UBSan, and a separate guard-page check covered
+widths 1 through 65 and heights 1 through 13 with buffers at either page
+boundary. The local QEMU setup faulted even on a minimal ASan probe, so
+AddressSanitizer validation remains pending.

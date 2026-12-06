@@ -17,6 +17,14 @@ constexpr std::size_t pixel_count = width * height;
 constexpr std::size_t rgb_bytes_per_pixel = 3;
 constexpr std::size_t rgb_frame_bytes = pixel_count * rgb_bytes_per_pixel;
 
+// Keep scalar and vector kernels on the same fixed-point coefficients and shifts.
+constexpr std::uint8_t grayscale_red = 77;
+constexpr std::uint8_t grayscale_green = 150;
+constexpr std::uint8_t grayscale_blue = 29;
+constexpr int grayscale_shift = 8;
+constexpr int sobel_shift = 4;
+constexpr std::uint16_t sobel_threshold = 200;
+
 // Grayscale conversion
 /**
  * @brief Compute floor((77R + 150G + 29B) / 256) from unsigned RGB888.
@@ -25,8 +33,9 @@ constexpr std::size_t rgb_frame_bytes = pixel_count * rgb_bytes_per_pixel;
  */
 inline std::uint8_t grayscale_pixel(const std::uint8_t* rgb) {
     // The largest sum is 65280, so its upper byte is the truncated result.
-    const std::uint32_t sum = 77u * rgb[0] + 150u * rgb[1] + 29u * rgb[2];
-    return static_cast<std::uint8_t>(sum >> 8);
+    const std::uint32_t sum = std::uint32_t{grayscale_red} * rgb[0]
+        + std::uint32_t{grayscale_green} * rgb[1] + std::uint32_t{grayscale_blue} * rgb[2];
+    return static_cast<std::uint8_t>(sum >> grayscale_shift);
 }
 
 // Sobel magnitude, output scaling, and thresholding
@@ -54,7 +63,7 @@ inline std::uint16_t sobel_magnitude(const std::uint8_t* top,
  * @return The upper eight bits of the magnitude.
  */
 inline std::uint8_t scale_sobel(std::uint16_t magnitude) {
-    return static_cast<std::uint8_t>(magnitude >> 4);
+    return static_cast<std::uint8_t>(magnitude >> sobel_shift);
 }
 
 /**
@@ -63,7 +72,7 @@ inline std::uint8_t scale_sobel(std::uint16_t magnitude) {
  * @return 255 above 200, otherwise zero.
  */
 inline std::uint8_t threshold_sobel(std::uint16_t magnitude) {
-    return magnitude > 200 ? 255 : 0;
+    return magnitude > sobel_threshold ? 255 : 0;
 }
 
 } // namespace processor

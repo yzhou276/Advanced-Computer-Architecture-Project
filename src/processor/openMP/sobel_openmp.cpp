@@ -5,56 +5,11 @@
 #include "sobel_openmp.hpp"
 
 #include <algorithm>
-#include <limits>
-#include <stdexcept>
-#include <omp.h>
+
+#include "openmp_rows.hpp"
 
 namespace processor {
 namespace {
-
-// Configure runtime scheduling for the calling task and restore its previous setting.
-/** @brief Scope the OpenMP schedule used by the processing loops. */
-class ScopedSchedule {
-public:
-    /**
-     * @brief Validate the configuration and set the requested runtime schedule.
-     * @param config Frame geometry, thread count, and schedule.
-     */
-    explicit ScopedSchedule(const OpenMpConfig& config) {
-        if (config.threads < 1 || config.threads > 6 || config.columns < 1
-            || config.rows < 1 || static_cast<std::size_t>(config.rows)
-                > std::numeric_limits<std::size_t>::max() / rgb_bytes_per_pixel
-                    / static_cast<std::size_t>(config.columns)) {
-            throw std::invalid_argument("Expected valid image dimensions and 1-6 threads");
-        }
-
-        omp_sched_t schedule;
-        int chunk = 1;
-        switch (config.schedule) {
-        case OpenMpSchedule::static_rows:
-            schedule = omp_sched_static;
-            chunk = 0;
-            break;
-        case OpenMpSchedule::dynamic_rows:
-            schedule = omp_sched_dynamic;
-            break;
-        case OpenMpSchedule::guided_rows:
-            schedule = omp_sched_guided;
-            break;
-        default:
-            throw std::invalid_argument("Unknown OpenMP schedule");
-        }
-        omp_get_schedule(&previous_, &previous_chunk_);
-        omp_set_schedule(schedule, chunk);
-    }
-
-    /** @brief Restore the caller's OpenMP schedule. */
-    ~ScopedSchedule() { omp_set_schedule(previous_, previous_chunk_); }
-
-private:
-    omp_sched_t previous_;
-    int previous_chunk_;
-};
 
 // Shared row bodies keep the standalone and combined paths numerically identical.
 void grayscale_row(const std::uint8_t* rgb, std::uint8_t* gray,
@@ -92,56 +47,28 @@ void sobel_row(const std::uint8_t* gray, std::uint8_t* sobel, std::uint8_t* edge
 
 } // namespace
 
-// Standalone stages capture the team size on the worker that owns row zero.
+// Use the shared row traversal with the original processing loops.
 int grayscale_openmp(const std::uint8_t* rgb, std::uint8_t* gray,
                      const OpenMpConfig& config) {
-    const ScopedSchedule schedule(config);
-    int actual_threads = 0;
-    #pragma omp parallel for num_threads(config.threads) schedule(runtime)
-    for (int row = 0; row < config.rows; ++row) {
-        if (row == 0) {
-            actual_threads = omp_get_num_threads();
-        }
+    return detail::run_openmp_rows(config, [&](int row) {
         grayscale_row(rgb, gray, row, config.columns);
-    }
-    return actual_threads;
+    });
 }
 
 int sobel_openmp(const std::uint8_t* gray, std::uint8_t* sobel, std::uint8_t* edges,
                  const OpenMpConfig& config) {
-    const ScopedSchedule schedule(config);
-    int actual_threads = 0;
-    #pragma omp parallel for num_threads(config.threads) schedule(runtime)
-    for (int row = 0; row < config.rows; ++row) {
-        if (row == 0) {
-            actual_threads = omp_get_num_threads();
-        }
+    return detail::run_openmp_rows(config, [&](int row) {
         sobel_row(gray, sobel, edges, row, config);
-    }
-    return actual_threads;
+    });
 }
 
-// Combined processing needs one team and the implicit barrier after grayscale.
 int pipeline_openmp(const std::uint8_t* rgb, std::uint8_t* gray, std::uint8_t* sobel,
                     std::uint8_t* edges, const OpenMpConfig& config) {
-    const ScopedSchedule schedule(config);
-    int actual_threads = 0;
-    #pragma omp parallel num_threads(config.threads)
-    {
-        #pragma omp for schedule(runtime)
-        for (int row = 0; row < config.rows; ++row) {
-            if (row == 0) {
-                actual_threads = omp_get_num_threads();
-            }
-            grayscale_row(rgb, gray, row, config.columns);
-        }
-
-        #pragma omp for schedule(runtime) nowait
-        for (int row = 0; row < config.rows; ++row) {
-            sobel_row(gray, sobel, edges, row, config);
-        }
-    }
-    return actual_threads;
+    return detail::run_openmp_pipeline(config, [&](int row) {
+        grayscale_row(rgb, gray, row, config.columns);
+    }, [&](int row) {
+        sobel_row(gray, sobel, edges, row, config);
+    });
 }
 
 } // namespace processor

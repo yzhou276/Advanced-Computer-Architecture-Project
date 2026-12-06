@@ -14,25 +14,31 @@ Compare the results against the existing serial, manually multithreaded, and Ope
 
 ## 2. Implementation Progress
 
-- [ ] Inspect existing processor implementations and benchmark framework.
-- [ ] Review existing compiler optimization flags.
-- [ ] Determine whether the existing serial implementation is auto-vectorized.
-- [ ] Establish a controlled scalar reference.
-- [ ] Implement compiler auto-vectorization benchmark.
-- [ ] Implement OpenMP SIMD benchmark.
-- [ ] Implement manual NEON grayscale conversion.
-- [ ] Implement manual NEON Sobel edge detection.
-- [ ] Implement scalar tail and border handling.
-- [ ] Verify fixed-point arithmetic and intermediate bit widths.
-- [ ] Verify bit-exact output correctness.
-- [ ] Inspect generated AArch64 assembly.
-- [ ] Integrate NEON into the existing benchmark framework.
-- [ ] Implement OpenMP + NEON processing.
-- [ ] Support 1–6 OpenMP threads.
-- [ ] Extend CSV benchmark reporting.
-- [ ] Update build configuration.
-- [ ] Update README.
+- [x] Inspect existing processor implementations and benchmark framework.
+- [x] Review existing compiler optimization flags.
+- [x] Determine whether the existing serial implementation is auto-vectorized.
+- [x] Establish a controlled scalar reference.
+- [x] Implement compiler auto-vectorization benchmark.
+- [x] Implement OpenMP SIMD benchmark.
+- [x] Implement manual NEON grayscale conversion.
+- [x] Implement manual NEON Sobel edge detection.
+- [x] Implement scalar tail and border handling.
+- [x] Verify fixed-point arithmetic and intermediate bit widths.
+- [x] Verify bit-exact output correctness.
+- [x] Inspect generated AArch64 assembly.
+- [x] Integrate NEON into the existing benchmark framework.
+- [x] Implement OpenMP + NEON processing.
+- [x] Support 1–6 OpenMP threads.
+- [x] Extend CSV benchmark reporting.
+- [x] Update build configuration.
+- [x] Update README.
 - [ ] Validate on Jetson Orin Nano.
+
+Local validation used AArch64 GCC 13.3 and QEMU user-mode emulation.
+The full CPU suite passed 4,536 output-plane comparisons with zero mismatches
+and zero maximum absolute pixel difference, including under UBSan. A separate
+guard-page check passed 1,690 dimension and buffer-placement cases.
+Jetson timing and profiling remain pending.
 
 Update this checklist as implementation progresses. Do not mark target-hardware validation complete unless it has actually been performed on the Jetson.
 
