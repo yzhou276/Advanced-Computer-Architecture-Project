@@ -5,6 +5,7 @@ PROCESSOR := src/processor
 CUDA_BASIC := $(PROCESSOR)/cuda/basic
 BUILD ?= build/processor-cuda
 NVCC ?= nvcc
+NVCC_FLAGS ?=
 CUDA_ARCH ?= sm_87
 AARCH64 := $(filter aarch64%,$(shell $(CXX) -dumpmachine))
 CPU_TARGET_FLAGS ?= $(if $(AARCH64),-mcpu=cortex-a78ae)
@@ -27,7 +28,7 @@ $(BUILD):
 	mkdir -p $@
 
 $(BUILD)/sobel_cuda.o: $(CUDA_BASIC)/sobel_cuda.cu | $(BUILD)
-	$(NVCC) -ccbin $(CXX) $(COMMON) -O3 -lineinfo -arch=$(CUDA_ARCH) -MMD -c $< -o $@
+	$(NVCC) -ccbin $(CXX) $(COMMON) -O3 -lineinfo -arch=$(CUDA_ARCH) $(NVCC_FLAGS) -MMD -c $< -o $@
 
 $(BUILD)/benchmark_gpu_cuda.o: $(CUDA_BASIC)/benchmark_gpu_cuda.cpp | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(COMMON) $(HOST_FLAGS) $(BENCH_HOST_FLAGS) -O2 -DCUDA_TARGET_ARCH='"$(CUDA_ARCH)"' -MMD -MP -c $< -o $@

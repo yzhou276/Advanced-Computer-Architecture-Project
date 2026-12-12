@@ -11,6 +11,7 @@
 #include <ostream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 
 #include "fixed_point.hpp"
 
@@ -63,6 +64,153 @@ __global__ void sobel_basic_kernel(const std::uint8_t* gray, std::uint8_t* sobel
     edges[pixel] = threshold_sobel(magnitude);
 }
 
+/**
+ * @brief Cooperatively load a grayscale tile and halo, optionally converting RGB during loading.
+ * @param input Device grayscale or packed RGB888 input.
+ * @param gray Device grayscale output for fused processing.
+ * @param sobel Device scaled magnitude output.
+ * @param edges Device thresholded edge output.
+ * @param columns Image width.
+ * @param rows Image height.
+ */
+template <unsigned Factor, bool Fused = false>
+__global__ void sobel_tiled_kernel(const std::uint8_t* input, std::uint8_t* gray,
+                                  std::uint8_t* sobel, std::uint8_t* edges,
+                                  unsigned columns, unsigned rows) {
+    extern __shared__ std::uint8_t tile[];
+    const unsigned output_width = blockDim.x * Factor;
+    const unsigned tile_width = output_width + 2;
+    const unsigned origin_x = blockIdx.x * output_width;
+    const unsigned origin_y = blockIdx.y * blockDim.y;
+    const unsigned tid = threadIdx.y * blockDim.x + threadIdx.x;
+    // Unsigned halo coordinates below zero wrap and fail the bounds check.
+    for (unsigned i = tid; i < tile_width * (blockDim.y + 2); i += blockDim.x * blockDim.y) {
+        const unsigned x = origin_x + i % tile_width - 1;
+        const unsigned y = origin_y + i / tile_width - 1;
+        tile[i] = 0;
+        if (x < columns && y < rows) {
+            const auto pixel = static_cast<std::size_t>(y) * columns + x;
+            if constexpr (Fused) {
+                tile[i] = grayscale_pixel(input + pixel * rgb_bytes_per_pixel);
+            } else {
+                tile[i] = input[pixel];
+            }
+        }
+    }
+    // Even threads outside a partial output tile contribute loads and reach this barrier.
+    __syncthreads();
+    const unsigned y = origin_y + threadIdx.y;
+    if (y >= rows) {
+        return;
+    }
+    #pragma unroll
+    for (unsigned k = 0; k < Factor; ++k) {
+        const unsigned local_x = threadIdx.x + k * blockDim.x;
+        const unsigned x = origin_x + local_x;
+        if (x >= columns) {
+            continue;
+        }
+        const auto pixel = static_cast<std::size_t>(y) * columns + x;
+        const auto* middle = tile + (threadIdx.y + 1) * tile_width + local_x;
+        if constexpr (Fused) {
+            // Only the thread owning this output writes it. Halo loads never write globally.
+            gray[pixel] = middle[1];
+        }
+        if (x == 0 || y == 0 || x == columns - 1 || y == rows - 1) {
+            sobel[pixel] = edges[pixel] = 0;
+            continue;
+        }
+        const auto magnitude = sobel_magnitude(middle - tile_width, middle, middle + tile_width);
+        sobel[pixel] = scale_sobel(magnitude);
+        edges[pixel] = threshold_sobel(magnitude);
+    }
+}
+
+/**
+ * @brief Fuse grayscale and Sobel by converting each thread's RGB neighborhood in place.
+ * @param rgb Packed device RGB888 input.
+ * @param gray Device grayscale output.
+ * @param sobel Device scaled magnitude output.
+ * @param edges Device thresholded edge output.
+ * @param columns Image width.
+ * @param rows Image height.
+ */
+__global__ void fused_naive_kernel(const std::uint8_t* rgb, std::uint8_t* gray,
+                                  std::uint8_t* sobel, std::uint8_t* edges,
+                                  unsigned columns, unsigned rows) {
+    const unsigned x = blockIdx.x * blockDim.x + threadIdx.x;
+    const unsigned y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= columns || y >= rows) {
+        return;
+    }
+    const auto pixel = static_cast<std::size_t>(y) * columns + x;
+    const auto convert = [&](std::size_t index) {
+        return grayscale_pixel(rgb + index * rgb_bytes_per_pixel);
+    };
+    const auto center = convert(pixel);
+    gray[pixel] = center;
+    if (x == 0 || y == 0 || x == columns - 1 || y == rows - 1) {
+        sobel[pixel] = edges[pixel] = 0;
+        return;
+    }
+    const auto upper = pixel - columns;
+    const auto lower = pixel + columns;
+    const std::uint8_t top[]{convert(upper - 1), convert(upper), convert(upper + 1)};
+    const std::uint8_t middle[]{convert(pixel - 1), center, convert(pixel + 1)};
+    const std::uint8_t bottom[]{convert(lower - 1), convert(lower), convert(lower + 1)};
+    const auto magnitude = sobel_magnitude(top, middle, bottom);
+    sobel[pixel] = scale_sobel(magnitude);
+    edges[pixel] = threshold_sobel(magnitude);
+}
+
+/**
+ * @brief Process Factor pixels per thread, with neighboring lanes accessing neighboring pixels.
+ * @param input Packed RGB888 for grayscale, or grayscale for Sobel.
+ * @param output Grayscale or scaled Sobel output.
+ * @param edges Thresholded output for Sobel, unused for grayscale.
+ * @param columns Image width.
+ * @param rows Image height.
+ */
+template <unsigned Factor, bool Grayscale>
+__global__ void coarsened_kernel(const std::uint8_t* input, std::uint8_t* output,
+                                 std::uint8_t* edges, unsigned columns, unsigned rows) {
+    const unsigned base_x = blockIdx.x * blockDim.x * Factor + threadIdx.x;
+    const unsigned y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (y >= rows) {
+        return;
+    }
+    #pragma unroll
+    for (unsigned k = 0; k < Factor; ++k) {
+        const unsigned x = base_x + k * blockDim.x;
+        if (x >= columns) {
+            continue;
+        }
+        const auto pixel = static_cast<std::size_t>(y) * columns + x;
+        if constexpr (Grayscale) {
+            output[pixel] = grayscale_pixel(input + pixel * rgb_bytes_per_pixel);
+        } else if (x == 0 || y == 0 || x == columns - 1 || y == rows - 1) {
+            output[pixel] = edges[pixel] = 0;
+        } else {
+            const auto* middle = input + pixel - 1;
+            const auto magnitude = sobel_magnitude(middle - columns, middle, middle + columns);
+            output[pixel] = scale_sobel(magnitude);
+            edges[pixel] = threshold_sobel(magnitude);
+        }
+    }
+}
+
+// Select an unrolled kernel without introducing a device-side factor branch.
+template <typename Launch>
+void dispatch_factor(unsigned factor, const Launch& launch) {
+    switch (factor) {
+    case 1: launch(std::integral_constant<unsigned, 1>{}); break;
+    case 2: launch(std::integral_constant<unsigned, 2>{}); break;
+    case 4: launch(std::integral_constant<unsigned, 4>{}); break;
+    case 8: launch(std::integral_constant<unsigned, 8>{}); break;
+    default: throw std::invalid_argument("Coarsening factor must be 1, 2, 4, or 8");
+    }
+}
+
 // Propagate failures in normal operations, and report cleanup failures without throwing.
 void check(cudaError_t status, const char* operation) {
     if (status != cudaSuccess) {
@@ -93,6 +241,10 @@ struct CudaProcessor::State {
     unsigned rows = 0;
     std::size_t pixels = 0;
     CudaGeometry geometry{};
+    CudaVariant variant = CudaVariant::basic;
+    unsigned shared_bytes = 0;
+    unsigned factor = 1;
+    unsigned grayscale_grid_x = 0;
     std::uint8_t* rgb = nullptr;
     std::uint8_t* gray = nullptr;
     std::uint8_t* sobel = nullptr;
@@ -115,7 +267,8 @@ struct CudaProcessor::State {
     }
 };
 
-CudaProcessor::CudaProcessor(int columns, int rows, CudaBlock block)
+CudaProcessor::CudaProcessor(int columns, int rows, CudaBlock block, CudaVariant variant,
+                             unsigned factor)
     : state_(std::make_unique<State>()) {
     if (columns < 1 || rows < 1 || static_cast<std::size_t>(rows)
             > std::numeric_limits<std::size_t>::max() / rgb_bytes_per_pixel / columns) {
@@ -129,12 +282,28 @@ CudaProcessor::CudaProcessor(int columns, int rows, CudaBlock block)
         throw std::invalid_argument("CUDA block dimensions exceed device limits");
     }
     auto& state = *state_;
+    state.variant = variant;
+    if ((factor != 1 && factor != 2 && factor != 4 && factor != 8)
+        || (factor != 1 && variant != CudaVariant::coarsened && variant != CudaVariant::coarsened_sobel
+            && !(variant == CudaVariant::tiled_coarsened && factor <= 4))) {
+        throw std::invalid_argument("Unsupported coarsening factor for CUDA variant");
+    }
+    state.factor = factor;
+    if (variant == CudaVariant::tiled || variant == CudaVariant::tiled_coarsened
+        || variant == CudaVariant::fused_tiled) {
+        state.shared_bytes = (block.x * factor + 2) * (block.y + 2);
+        if (state.shared_bytes > device.sharedMemPerBlock) {
+            throw std::invalid_argument("CUDA tile exceeds shared memory per block");
+        }
+    }
     state.columns = columns;
     state.rows = rows;
     state.pixels = static_cast<std::size_t>(rows) * columns;
-    state.geometry = {block, 1 + (state.columns - 1) / block.x,
+    state.geometry = {block, 1 + (state.columns - 1) / (block.x * factor),
                       1 + (state.rows - 1) / block.y, static_cast<unsigned>(device.warpSize)};
-    if (state.geometry.grid_x > static_cast<unsigned>(device.maxGridSize[0])
+    state.grayscale_grid_x = variant == CudaVariant::coarsened ? state.geometry.grid_x
+                             : 1 + (state.columns - 1) / block.x;
+    if (state.grayscale_grid_x > static_cast<unsigned>(device.maxGridSize[0])
         || state.geometry.grid_y > static_cast<unsigned>(device.maxGridSize[1])) {
         throw std::invalid_argument("CUDA grid dimensions exceed device limits");
     }
@@ -179,11 +348,50 @@ void CudaProcessor::launch(CudaStage stage) {
     const auto& geometry = state.geometry;
     const dim3 block(geometry.block.x, geometry.block.y);
     const dim3 grid(geometry.grid_x, geometry.grid_y);
+    if (is_fused(state.variant)) {
+        if (stage != CudaStage::combined) {
+            throw std::invalid_argument("Fused CUDA variants only support combined processing");
+        }
+        if (state.variant == CudaVariant::fused_naive) {
+            fused_naive_kernel<<<grid, block>>>(
+                state.rgb, state.gray, state.sobel, state.edges, state.columns, state.rows);
+        } else {
+            sobel_tiled_kernel<1, true><<<grid, block, state.shared_bytes>>>(
+                state.rgb, state.gray, state.sobel, state.edges, state.columns, state.rows);
+        }
+        check(cudaGetLastError(), "fused kernel launch");
+        return;
+    }
     if (stage == CudaStage::grayscale || stage == CudaStage::combined) {
-        grayscale_basic_kernel<<<grid, block>>>(state.rgb, state.gray, state.columns, state.rows);
-        check(cudaGetLastError(), "grayscale_basic_kernel launch");
+        if (state.variant == CudaVariant::coarsened) {
+            dispatch_factor(state.factor, [&](auto factor) {
+                coarsened_kernel<decltype(factor)::value, true><<<grid, block>>>(
+                    state.rgb, state.gray, nullptr, state.columns, state.rows);
+            });
+            check(cudaGetLastError(), "coarsened grayscale launch");
+        } else {
+            const dim3 gray_grid(state.grayscale_grid_x, grid.y);
+            grayscale_basic_kernel<<<gray_grid, block>>>(state.rgb, state.gray, state.columns, state.rows);
+            check(cudaGetLastError(), "grayscale_basic_kernel launch");
+        }
     }
     if (stage == CudaStage::sobel || stage == CudaStage::combined) {
+        if (state.variant == CudaVariant::coarsened || state.variant == CudaVariant::coarsened_sobel) {
+            dispatch_factor(state.factor, [&](auto factor) {
+                coarsened_kernel<decltype(factor)::value, false><<<grid, block>>>(
+                    state.gray, state.sobel, state.edges, state.columns, state.rows);
+            });
+            check(cudaGetLastError(), "coarsened Sobel launch");
+            return;
+        }
+        if (state.variant == CudaVariant::tiled || state.variant == CudaVariant::tiled_coarsened) {
+            dispatch_factor(state.factor, [&](auto factor) {
+                sobel_tiled_kernel<decltype(factor)::value><<<grid, block, state.shared_bytes>>>(
+                    state.gray, nullptr, state.sobel, state.edges, state.columns, state.rows);
+            });
+            check(cudaGetLastError(), "sobel_tiled_kernel launch");
+            return;
+        }
         sobel_basic_kernel<<<grid, block>>>(state.gray, state.sobel, state.edges,
                                            state.columns, state.rows);
         check(cudaGetLastError(), "sobel_basic_kernel launch");
@@ -192,6 +400,12 @@ void CudaProcessor::launch(CudaStage stage) {
 
 void CudaProcessor::synchronize() {
     check(cudaStreamSynchronize(nullptr), "cudaStreamSynchronize");
+}
+
+void CudaProcessor::fill_outputs(std::uint8_t value) {
+    for (auto* output : {state_->gray, state_->sobel, state_->edges}) {
+        check(cudaMemset(output, value, state_->pixels), "cudaMemset output");
+    }
 }
 
 double CudaProcessor::measure_kernel(CudaStage stage) {
@@ -204,7 +418,17 @@ double CudaProcessor::measure_kernel(CudaStage stage) {
     return elapsed_ms;
 }
 
-CudaGeometry CudaProcessor::geometry() const { return state_->geometry; }
+CudaGeometry CudaProcessor::geometry(CudaStage stage) const {
+    auto geometry = state_->geometry;
+    if (stage == CudaStage::grayscale) {
+        geometry.grid_x = state_->grayscale_grid_x;
+        geometry.factor = state_->variant == CudaVariant::coarsened ? state_->factor : 1;
+    } else {
+        geometry.factor = state_->factor;
+        geometry.shared_bytes = state_->shared_bytes;
+    }
+    return geometry;
+}
 
 void CudaProcessor::report_device(std::ostream& out) {
     const auto p = current_device_properties();

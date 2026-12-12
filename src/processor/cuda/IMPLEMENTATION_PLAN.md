@@ -1,854 +1,1024 @@
-# Implement CUDA Basic GPU Image Processing
+# CUDA GPU Optimization Implementation Plan — G1 Through G4
 
 ## 1. Objective
 
-Extend the existing Jetson Orin Nano image-processing benchmark with a basic CUDA GPU implementation of RGB888-to-grayscale conversion and Sobel edge detection.
+Extend the existing G0 basic CUDA grayscale and Sobel implementation with four architectural optimization stages:
 
-The implementation should investigate:
+- G1: Shared-memory tiling.
+- G2: Thread coarsening.
+- G3: Shared-memory tiling combined with thread coarsening.
+- G4: Grayscale and Sobel kernel fusion.
 
-- GPU SIMT execution.
-- Massive thread-level parallelism.
-- CUDA thread-block and grid organization.
-- Global-memory access.
-- Thread-block geometry.
-- GPU kernel execution latency.
-- Kernel launch and synchronization overhead.
-- CPU–GPU data-transfer overhead.
-- GPU versus optimized CPU performance.
+The objective is to quantify the individual and combined effects of GPU memory hierarchy, data reuse, instruction-level parallelism, and kernel fusion.
 
-This implementation establishes the baseline for future shared-memory, thread-coarsening, kernel-fusion, and heterogeneous memory experiments.
+The final implementations will be compared against the existing CPU and FPGA architectures.
 
 ## 2. Implementation Progress
 
-- [x] Inspect existing repository structure.
-- [x] Review existing serial grayscale and Sobel algorithms.
-- [x] Review CPU benchmark interfaces and timing methodology.
-- [x] Verify CUDA toolchain and target-device support.
-- [x] Implement CUDA device-property reporting.
-- [x] Implement basic grayscale kernel.
-- [x] Implement basic Sobel kernel.
-- [x] Implement CUDA processor interface.
-- [x] Implement GPU buffer allocation and cleanup.
-- [x] Implement explicit host-to-device and device-to-host transfers.
-- [x] Implement combined grayscale and Sobel execution.
-- [x] Implement configurable thread-block dimensions.
-- [x] Implement CUDA event timing.
-- [x] Implement synchronized host wall-clock timing.
-- [x] Integrate benchmark framework.
-- [x] Implement CSV performance reporting.
+### Baseline Review
+
+- [x] Inspect existing G0 CUDA implementation.
+- [x] Inspect existing benchmark and build infrastructure.
+- [x] Verify G0 correctness.
+- [x] Review CUDA timing boundaries.
+- [ ] Establish reproducible G0 reference measurements.
+
+### G1 — Shared-Memory Tiling
+
+- [x] Implement cooperative grayscale tile loading.
+- [x] Implement halo loading.
+- [x] Implement block-level synchronization.
+- [x] Implement shared-memory Sobel computation.
+- [x] Validate partial blocks and image boundaries.
 - [x] Verify bit-exact correctness.
-- [ ] Validate memory access and kernel error handling.
+- [ ] Benchmark supported tile dimensions.
+
+### G2 — Thread Coarsening
+
+- [x] Implement coarsened grayscale processing.
+- [x] Implement coarsened Sobel processing.
+- [x] Implement coalescing-friendly output mapping.
+- [x] Support coarsening factors 1, 2, 4, and 8.
+- [ ] Investigate register reuse.
+- [x] Verify bit-exact correctness.
+- [ ] Benchmark coarsening factors.
+
+### G3 — Tiling and Coarsening
+
+- [x] Design coarsened output tiles.
+- [x] Implement cooperative shared-memory loading.
+- [x] Implement multiple Sobel outputs per thread.
+- [x] Validate shared-memory and register resource requirements.
+- [x] Verify bit-exact correctness.
+- [ ] Benchmark selected configurations.
+
+### G4 — Kernel Fusion
+
+- [x] Implement naive fused grayscale and Sobel kernel.
+- [x] Implement shared-memory fused grayscale and Sobel kernel.
+- [x] Preserve required grayscale outputs.
+- [x] Verify bit-exact correctness.
+- [ ] Benchmark fused implementations.
+
+### Final Integration
+
+- [x] Integrate all implementations into the CUDA benchmark.
+- [x] Extend CSV reporting.
 - [x] Update build configuration.
-- [x] Update README.
+- [ ] Run three independent benchmark repetitions.
+- [ ] Profile representative configurations.
+- [ ] Produce a consolidated performance comparison.
+- [x] Update documentation.
 - [ ] Validate on Jetson Orin Nano.
 
-NVCC 12.8 cross-built and linked the AArch64 `sm_87` executable.
-Local `sm_86` tests on an RTX 3080
-reported zero mismatches across 777 stage checks on the two fixture runs,
-including synthetic frames. The local timing runs were CSV smoke checks.
-Invalid block dimensions were rejected, and partial blocks and image
-borders matched the serial output. Compute Sanitizer could not initialize
-the WSL GPU debugger. Sanitizer validation, Jetson execution, measurements,
-and profiling remain pending.
+The G0 sweep in `results/cuda/` provides a historical Jetson reference. The
+consolidated executable measures a fresh, same-block G0 baseline in each
+comparison. G0, G1, G2, G3, and both G4 kernels passed their independent
+local GPU checks in implementation order. The integrated RTX 3080 suite
+passed 4,730 stage checks for each of the two image-fixture runs with zero
+mismatches. AArch64 `sm_87` was cross-built with NVCC 12.8. Its compiler
+report showed 20 registers for G1 Sobel, 27 for G3 Sobel at factor 4, and
+35 and 21 for G4A and G4B, respectively, with zero spills. G2 uses the
+coalescing-friendly mapping. The optional register-reuse variant was
+deferred. Compute Sanitizer could not initialize the local WSL GPU
+debugger. Jetson optimization timings, profiling, and the final
+performance comparison remain pending.
 
 Update this checklist as implementation progresses.
 
-Do not mark Jetson hardware validation complete unless execution has actually been performed on the target device.
+Do not mark hardware validation complete unless the implementation has actually been tested on the Jetson.
 
-## 3. Existing Project Review
+## 3. G0 Baseline Validation
 
-Before modifying files:
+Before introducing new optimizations, inspect the existing basic CUDA implementation and benchmark results.
 
-- Inspect the existing serial, manual threading, OpenMP, and NEON implementations.
-- Identify shared processor interfaces and image data structures.
-- Determine the exact grayscale and Sobel mathematical algorithms.
-- Inspect image-buffer layout and intermediate data types.
-- Inspect magnitude calculation, thresholding, and border handling.
-- Review the existing benchmark command-line interface.
-- Review existing CSV fields and timing methodology.
-- Identify reusable correctness-verification utilities.
-- Inspect the existing Makefile or CMake configuration.
+The G0 implementation consists of:
 
-Preserve existing functionality and avoid duplicating shared code where practical.
+- Separate grayscale and Sobel kernels.
+- One output pixel per CUDA thread.
+- Global-memory input, intermediate, and output buffers.
+- Explicit CPU–GPU memory copies.
 
-Do not modify the CPU reference algorithms to simplify CUDA implementation.
+Review the existing timing code, particularly:
 
-## 4. CUDA Environment and Device Properties
+- CUDA event placement.
+- Stream synchronization.
+- Kernel dependencies.
+- GPU context initialization.
+- Warmup methodology.
+- Host wall-clock timing boundaries.
 
-Verify that the installed CUDA compiler and runtime support the target device.
+Previous measurements exhibited differences between independently measured stage latencies and combined kernel latency.
 
-Inspect the available toolchain using commands such as:
+Verify timing correctness before using G0 as the optimization baseline.
 
-```bash
-nvcc --version
-```
+Do not modify G0's mathematical processing algorithm.
 
-Use CUDA runtime APIs to query device properties:
+Preserve the original benchmark results and generate new result files for controlled measurements.
 
-```cpp
-cudaDeviceProp properties;
-cudaGetDeviceProperties(&properties, device_id);
-```
+## 4. G1 — Shared-Memory Tiled Sobel
 
-Report:
+### 4.1 Objective
 
-- GPU device name.
-- Compute capability.
-- Number of streaming multiprocessors.
-- Warp size.
-- Maximum threads per block.
-- Maximum thread dimensions.
-- Maximum grid dimensions.
-- Available global memory.
-- Shared memory per block.
-- Integrated GPU status.
-- Supported device capabilities relevant to the benchmark.
+Reduce redundant global-memory reads by exploiting overlapping Sobel input neighborhoods.
 
-Write diagnostic information to stderr.
+Keep the existing G0 grayscale kernel unchanged.
 
-Do not assume all theoretical GPU resources are available to the application simultaneously.
+Replace only the basic global-memory Sobel kernel with a shared-memory tiled implementation.
 
-## 5. CUDA Execution Organization
-
-Use one CUDA thread per output pixel.
-
-For a two-dimensional image:
-
-```cpp
-const int x = blockIdx.x * blockDim.x + threadIdx.x;
-const int y = blockIdx.y * blockDim.y + threadIdx.y;
-
-if (x >= width || y >= height)
-{
-    return;
-}
-
-const int index = y * width + x;
-```
-
-Use row-major image indexing.
-
-Configure a default block size of 16 × 16 threads.
-
-Calculate grid dimensions using ceiling division:
-
-```cpp
-dim3 block(block_x, block_y);
-
-dim3 grid(
-    (width  + block.x - 1) / block.x,
-    (height + block.y - 1) / block.y
-);
-```
-
-Validate requested block dimensions against device limits.
-
-The standard benchmark image contains:
+The processing pipeline remains:
 
 ```text
-Width: 640
-Height: 480
-Pixels: 307200
-Format: RGB888
+RGB input
+    |
+G0 grayscale kernel
+    |
+Global-memory grayscale image
+    |
+G1 shared-memory Sobel kernel
+    |
+Magnitude and edge outputs
 ```
 
-For a 16 × 16 thread block:
+### 4.2 Shared-Memory Tile Organization
+
+For a Bx by By output tile, allocate a grayscale input tile including a one-pixel halo:
 
 ```text
-Threads per block: 256
-Grid dimensions: 40 × 30
-Blocks per grid: 1200
-Logical threads per grid: 307200
-Logical warps per grid: 9600
+Shared tile width  = Bx + 2
+Shared tile height = By + 2
 ```
 
-Document that these represent launched logical threads, not simultaneously executing physical CUDA cores.
+For a 16 by 16 output tile:
 
-## 6. Basic CUDA Grayscale Kernel
+```text
+Output pixels:       256
+Shared tile pixels:  324
+Shared storage:      324 bytes for uint8_t grayscale
+```
 
-Implement a CUDA kernel equivalent to the existing serial RGB888-to-grayscale algorithm.
-
-Suggested interface:
+Example declaration:
 
 ```cpp
-__global__ void grayscale_basic_kernel(
-    const uint8_t* rgb,
-    uint8_t* gray,
-    int width,
-    int height);
+__shared__ uint8_t tile[BLOCK_Y + 2][BLOCK_X + 2];
 ```
 
-Each CUDA thread should:
+Dynamic shared memory may be used if required by configurable block dimensions.
 
-1. Determine its output pixel coordinates.
-2. Validate image boundaries.
-3. Load the corresponding RGB888 components from global memory.
-4. Calculate grayscale using the existing arithmetic.
-5. Store one grayscale output pixel to global memory.
+### 4.3 Cooperative Tile Loading
+
+All participating threads should cooperatively load the input tile, including halo pixels.
+
+Use a flattened cooperative loading loop or another safe equivalent.
 
 Example organization:
 
 ```cpp
-const int pixel = y * width + x;
+int tid = threadIdx.y * blockDim.x + threadIdx.x;
 
-const uint8_t r = rgb[3 * pixel];
-const uint8_t g = rgb[3 * pixel + 1];
-const uint8_t b = rgb[3 * pixel + 2];
+int threads = blockDim.x * blockDim.y;
 
-// Apply the existing grayscale equation.
+for (int i = tid; i < tile_elements; i += threads)
+{
+    // Convert shared-memory index to global image coordinates.
+    // Load valid pixels and handle out-of-image coordinates.
+}
 
-gray[pixel] = grayscale_value;
+__syncthreads();
 ```
 
-Preserve the exact existing coefficients, rounding, saturation, and intermediate arithmetic.
+Requirements:
 
-Do not assume a particular grayscale formula without inspecting the existing implementation.
+- Every required shared-memory location must be initialized.
+- Avoid unnecessary duplicate loads within a block.
+- Ensure global-memory loading is coalescing-friendly.
+- All threads must participate in required block barriers.
+- Do not return from boundary threads before a required `__syncthreads()`.
 
-Verify zero grayscale pixel mismatches against the CPU reference.
+### 4.4 Sobel Computation
 
-## 7. Basic CUDA Sobel Kernel
+After synchronization, calculate one Sobel output pixel per thread using neighboring values from shared memory.
 
-Implement a separate CUDA kernel equivalent to the existing serial Sobel algorithm.
+Preserve all existing Sobel arithmetic, magnitude, thresholding, and output formats.
 
-Suggested interface:
+Write magnitude and edge outputs to global memory.
+
+### 4.5 Tile Geometry Sweep
+
+Benchmark:
+
+```text
+8 x 8
+16 x 8
+16 x 16
+32 x 4
+32 x 8
+32 x 16
+```
+
+Use equivalent G0 block geometries for direct comparison.
+
+Record:
+
+- Output tile dimensions.
+- Shared-memory tile dimensions.
+- Shared-memory bytes per block.
+- Thread count.
+- Kernel latency.
+- Combined grayscale and Sobel latency.
+
+### 4.6 Theoretical Data-Reuse Analysis
+
+For a standard Sobel implementation using eight nonzero neighboring taps, the naive input-reference count per complete output tile is:
+
+```text
+Naive input references = 8 * Bx * By
+
+Tiled input loads = (Bx + 2) * (By + 2)
+
+Ideal input-reference reduction =
+    Naive input references / Tiled input loads
+```
+
+These values describe algorithmic memory references, not measured DRAM transactions.
+
+Account for hardware caching and image boundaries when interpreting performance.
+
+### 4.7 G1 Deliverables
+
+- Shared-memory tiled Sobel kernel.
+- Cooperative halo-loading implementation.
+- Configurable block geometry.
+- Correctness validation.
+- G0 versus G1 performance comparison.
+
+## 5. G2 — Thread Coarsening
+
+### 5.1 Objective
+
+Investigate the effect of assigning multiple output pixels to each CUDA thread.
+
+Thread coarsening reduces the number of logical CUDA threads while increasing work per thread.
+
+Potential architectural benefits include:
+
+- Increased instruction-level parallelism.
+- Reduced indexing overhead.
+- Register-level data reuse.
+- Reduced thread-management overhead.
+
+Potential disadvantages include:
+
+- Increased register pressure.
+- Reduced occupancy.
+- Reduced available thread-level parallelism.
+- Less efficient memory accesses.
+
+### 5.2 Experimental Isolation
+
+Use global-memory image buffers as in G0.
+
+Do not introduce shared-memory tiling during G2.
+
+Keep grayscale and Sobel as separate CUDA kernels.
+
+Implement independently selectable coarsened grayscale and Sobel kernels.
+
+### 5.3 Coarsening Factors
+
+Support:
+
+```text
+C = 1, 2, 4, 8
+```
+
+C represents output pixels assigned to each logical CUDA thread.
+
+C = 1 provides the non-coarsened reference.
+
+### 5.4 Coalescing-Friendly Mapping
+
+Implement a mapping where adjacent threads access adjacent pixels during each coarsening iteration.
+
+For horizontal coarsening:
 
 ```cpp
-__global__ void sobel_basic_kernel(
-    const uint8_t* gray,
-    /* existing Sobel output type */ magnitude,
-    /* existing edge output type */ edges,
-    int width,
-    int height,
-    int threshold);
+const int base_x =
+    blockIdx.x * blockDim.x * COARSE_FACTOR
+    + threadIdx.x;
+
+const int y =
+    blockIdx.y * blockDim.y + threadIdx.y;
+
+#pragma unroll
+for (int k = 0; k < COARSE_FACTOR; k++)
+{
+    const int x = base_x + k * blockDim.x;
+
+    if (x < width && y < height)
+    {
+        // Calculate output pixel at (x, y).
+    }
+}
 ```
 
-Adapt argument types to the existing processor interface.
-
-Each CUDA thread should calculate one output pixel using its 3 × 3 grayscale neighborhood.
-
-For standard Sobel operators:
+Calculate grid width using the effective output width:
 
 ```text
-Gx:
--1  0  +1
--2  0  +2
--1  0  +1
+Effective block output width = Bx * C
 
-Gy:
--1  -2  -1
- 0   0   0
-+1  +2  +1
+Grid width = ceil(width / (Bx * C))
+
+Grid height = ceil(height / By)
 ```
 
-Preserve the sign convention of the existing implementation.
+Use compile-time coarsening factors where practical to enable compiler optimization and loop unrolling.
 
-### 7.1 Global-Memory Access
+### 5.5 Register-Reuse Variant
 
-Load the required neighboring grayscale pixels directly from global memory.
-
-Do not introduce shared-memory tiles or explicit register tiling.
-
-Allow normal compiler optimization and GPU hardware caching.
-
-### 7.2 Magnitude Calculation
-
-Inspect the existing Sobel magnitude algorithm.
-
-Preserve the existing calculation, whether it uses:
-
-```text
-abs(Gx) + abs(Gy)
-```
-
-or another magnitude expression.
-
-Use sufficient intermediate arithmetic widths.
-
-Do not replace the magnitude algorithm with an approximation.
-
-### 7.3 Thresholding
-
-Preserve the existing threshold comparison and output representation.
-
-Match greater-than versus greater-than-or-equal comparison semantics.
-
-### 7.4 Border Handling
-
-Preserve CPU reference behavior for:
-
-- First and last image rows.
-- First and last image columns.
-- Small images.
-- Partial thread blocks.
-
-Do not leave border output values uninitialized.
-
-Ensure every required output pixel is assigned deterministically.
-
-Verify zero Sobel magnitude and edge output mismatches.
-
-## 8. Combined GPU Processing
-
-Implement a combined grayscale and Sobel processing operation using two separate kernel launches.
+Investigate an optional contiguous-output mapping:
 
 ```cpp
-grayscale_basic_kernel<<<grid, block, 0, stream>>>(
-    d_rgb,
-    d_gray,
-    width,
-    height
-);
+const int base_x =
+    (blockIdx.x * blockDim.x + threadIdx.x)
+    * COARSE_FACTOR;
 
-sobel_basic_kernel<<<grid, block, 0, stream>>>(
-    d_gray,
-    d_magnitude,
-    d_edges,
-    width,
-    height,
-    threshold
-);
+#pragma unroll
+for (int k = 0; k < COARSE_FACTOR; k++)
+{
+    const int x = base_x + k;
+
+    // Calculate output pixel at (x, y).
+}
 ```
 
-Launch both kernels in the same CUDA stream.
+Adjacent output pixels have overlapping Sobel neighborhoods.
 
-The stream ordering must ensure grayscale processing completes before Sobel consumes its output.
+Investigate whether neighboring grayscale values can be retained in registers rather than reloaded.
 
-Do not insert unnecessary host-side synchronization between the two kernel launches.
+Compare this mapping against the coalescing-friendly mapping.
 
-Keep the intermediate grayscale image in GPU memory.
+Do not assume that contiguous per-thread output assignment automatically improves memory performance.
 
-Do not copy grayscale data back to the CPU between kernel launches.
+If time is limited, prioritize the coalescing-friendly implementation and treat explicit register reuse as optional.
 
-Preserve grayscale, magnitude, and edge outputs required by the existing processor interface.
+### 5.6 Benchmark Matrix
 
-## 9. CUDA Memory Management
-
-Allocate GPU buffers using `cudaMalloc`.
-
-Required buffers may include:
+Use two representative thread-block geometries:
 
 ```text
-d_rgb
-d_gray
-d_magnitude
-d_edges
+16 x 8
+32 x 4
 ```
 
-Determine buffer sizes using the existing data types.
-
-For the standard 640 × 480 image:
+Sweep coarsening factors:
 
 ```text
-RGB888 input: 921600 bytes
-8-bit grayscale: 307200 bytes
+1, 2, 4, 8
 ```
-
-Determine Sobel magnitude and edge-buffer sizes from the existing implementation.
-
-Allocate buffers once before warmup and timed benchmark iterations.
-
-Release all CUDA allocations after the benchmark completes.
-
-Use RAII or the repository's existing resource-management conventions where practical.
-
-Check all CUDA API return values.
-
-Implement explicit host-to-device and device-to-host transfers using `cudaMemcpy`.
-
-Do not introduce pinned, managed, or mapped memory during this phase.
-
-## 10. Benchmark Measurement Modes
-
-Implement distinct measurement boundaries.
-
-### 10.1 GPU-Resident Kernel Processing
-
-Allocate GPU buffers and transfer the input image before timing.
 
 Measure:
 
-- Grayscale kernel execution.
-- Sobel kernel execution.
-- Combined grayscale and Sobel kernel sequence.
+- Grayscale latency.
+- Sobel latency.
+- Combined latency.
+- Total launched logical threads.
+- Registers per thread.
+- Achieved occupancy, if profiling is available.
 
-Do not include host-to-device or device-to-host copies in these measurements.
+Use the same output requirements and timing scopes as G0.
 
-Do not perform correctness comparisons within timed regions.
+### 5.7 G2 Deliverables
 
-### 10.2 Host-to-Host Processing
+- Coarsened grayscale kernel.
+- Coarsened Sobel kernel.
+- Configurable coarsening factors.
+- Correctness validation.
+- Coarsening-factor performance sweep.
+- G0 versus G2 comparison.
 
-Measure the complete operation beginning with an existing CPU-resident RGB888 input and ending with valid CPU-resident outputs.
+## 6. G3 — Shared-Memory Tiling and Thread Coarsening
 
-Include:
+### 6.1 Objective
 
-1. Host-to-device RGB input transfer.
-2. Grayscale kernel.
-3. Sobel kernel.
-4. Device-to-host transfers of required outputs.
-5. Completion synchronization.
+Combine the spatial data reuse of G1 with the increased per-thread work of G2.
 
-Exclude allocation, image-file loading, and output-file writing.
+Investigate whether shared-memory tiling and thread coarsening provide complementary performance improvements.
 
-Use the same output requirements as the CPU implementation.
+### 6.2 Experimental Isolation
 
-### 10.3 Transfer Measurements
+Use separate grayscale and Sobel kernels.
 
-Measure host-to-device and device-to-host transfer latency separately.
+For the primary experiment, retain the G0 grayscale kernel.
 
-Document exactly which buffers are transferred.
+Compare only changes to the Sobel stage so that G0, G1, G2 Sobel-only, and G3 form a controlled comparison.
 
-Do not assume that shared physical DRAM eliminates logical CUDA copy overhead.
+An additional configuration may combine G3 Sobel with the fastest validated G2 grayscale kernel.
 
-### 10.4 Host Submission and Completion
+### 6.3 Coarsened Output Tile
 
-Measure synchronized host wall-clock time for launching and completing the GPU-resident kernel sequence.
+For horizontal coarsening:
 
-This provides an additional measurement of application-visible latency, including host submission and completion synchronization.
+```text
+Threads per block = Bx * By
 
-Do not interpret the difference between host wall-clock time and CUDA event time as a precise isolated kernel-launch cost.
+Output tile width = Bx * C
 
-## 11. CUDA Timing Methodology
+Output tile height = By
 
-Use CUDA events for GPU execution timing.
+Shared tile width = Bx * C + 2
+
+Shared tile height = By + 2
+```
 
 Example:
 
-```cpp
-cudaEventRecord(start, stream);
-
-grayscale_basic_kernel<<<grid, block, 0, stream>>>(...);
-
-sobel_basic_kernel<<<grid, block, 0, stream>>>(...);
-
-cudaEventRecord(stop, stream);
-cudaEventSynchronize(stop);
-
-float elapsed_ms = 0.0f;
-
-cudaEventElapsedTime(
-    &elapsed_ms,
-    start,
-    stop
-);
+```text
+Thread block:     16 x 8
+Coarsening:       4 pixels/thread
+Threads/block:    128
+Output tile:      64 x 8
+Output pixels:    512
+Shared tile:      66 x 10
+Shared pixels:    660
 ```
 
-Create CUDA events before the timed benchmark loop.
+### 6.4 Cooperative Shared-Memory Loading
 
-Do not include event creation and destruction in measured latency.
+All threads cooperatively load the expanded input tile.
 
-For host-to-host processing, use the existing `std::chrono::steady_clock` timing framework.
+Use the same general cooperative loading mechanism as G1.
 
-Ensure all required GPU operations have completed before stopping host-side timing.
+Ensure all halo pixels are loaded.
 
-Use separate measurement passes for individual stages and combined processing where necessary to avoid perturbing the combined execution.
+Synchronize all threads before Sobel computation.
 
-Initialize the CUDA context before warmup and timed measurements.
+Example organization:
 
-## 12. Thread-Block Configuration Sweep
+```cpp
+for (int i = tid; i < tile_elements; i += threads)
+{
+    // Load grayscale tile and halo.
+}
 
-Support the following initial block configurations:
+__syncthreads();
 
-| Block dimensions | Threads per block |
-|---|---:|
-| 8 × 8 | 64 |
-| 16 × 8 | 128 |
-| 16 × 16 | 256 |
-| 32 × 4 | 128 |
-| 32 × 8 | 256 |
-| 32 × 16 | 512 |
+#pragma unroll
+for (int k = 0; k < COARSE_FACTOR; k++)
+{
+    // Calculate one output using shared-memory neighbors.
+}
+```
 
-Optionally test 32 × 32 blocks if supported.
+Ensure boundary handling is safe for partial coarsened tiles.
 
-Evaluate grayscale and Sobel independently because their optimal block geometries may differ.
+### 6.5 Resource Analysis
 
-For the initial combined benchmark, use the same block geometry for both kernels to simplify comparison.
+Record:
 
-Report:
-
-- Block dimensions.
+- Shared-memory bytes per block.
+- Registers per thread.
+- Output pixels per block.
+- Logical threads per frame.
 - Grid dimensions.
-- Threads per block.
-- Total launched blocks.
-- Total launched threads.
-- Logical warps per block.
-- Execution latency.
+- Achieved occupancy, if available.
+- Shared-memory bank conflicts, if available.
 
-Preserve the same pixel computation and indexing semantics across configurations.
+Evaluate whether increasing the tile size improves data reuse or introduces additional synchronization and resource limitations.
 
-Do not introduce thread coarsening during this sweep.
+### 6.6 Benchmark Matrix
 
-## 13. Benchmark Integration
+Avoid an unnecessarily large configuration sweep.
 
-Reuse the existing CPU benchmark architecture and command-line conventions.
+Use:
 
-Standard input image:
+```text
+Block geometries:
+    16 x 8
+    32 x 4
+
+Coarsening factors:
+    1
+    2
+    4
+```
+
+Optionally include C = 8 if G2 results indicate that it is beneficial.
+
+C = 1 should reproduce the corresponding G1 execution organization.
+
+### 6.7 G3 Deliverables
+
+- Shared-memory tiled and coarsened Sobel kernel.
+- Expanded cooperative tile loader.
+- Configurable coarsening factor.
+- Correctness validation.
+- G1 versus G2 versus G3 comparison.
+
+## 7. G4 — Grayscale and Sobel Kernel Fusion
+
+### 7.1 Objective
+
+Investigate whether combining grayscale conversion and Sobel filtering into one CUDA kernel reduces execution latency and intermediate memory traffic.
+
+The existing two-kernel pipeline is:
+
+```text
+RGB888 global memory
+    |
+Grayscale kernel
+    |
+Grayscale global memory
+    |
+Sobel kernel
+    |
+Magnitude and edge global memory
+```
+
+The fused implementation should compute grayscale values within the fused kernel and consume those values directly for Sobel filtering.
+
+Implement two fused variants.
+
+### 7.2 G4A — Naive Fused Kernel
+
+Assign one output pixel to each CUDA thread.
+
+Each thread should:
+
+1. Determine its output pixel coordinates.
+2. Load the neighboring RGB888 pixels required for Sobel.
+3. Convert those RGB pixels to grayscale.
+4. Calculate Sobel gradients.
+5. Calculate magnitude and threshold outputs.
+6. Write required output values.
+
+This implementation removes the separate grayscale kernel launch but introduces redundant grayscale calculations between neighboring threads.
+
+Its purpose is to demonstrate that kernel fusion alone does not necessarily improve performance.
+
+Implement this variant as a simple architectural control experiment.
+
+### 7.3 G4B — Shared-Memory Fused Kernel
+
+Use a shared-memory grayscale tile with halo pixels.
+
+Each thread cooperatively converts RGB888 input pixels to grayscale while loading the shared-memory tile.
+
+The processing sequence is:
+
+```text
+Global-memory RGB888 input
+    |
+Cooperative RGB-to-grayscale conversion
+    |
+Shared-memory grayscale tile with halo
+    |
+Block-level synchronization
+    |
+Sobel computation
+    |
+Global-memory outputs
+```
+
+Example organization:
+
+```cpp
+for (int i = tid; i < tile_elements; i += threads)
+{
+    // Calculate global image coordinates.
+    // Load RGB888 pixel.
+    // Convert RGB to grayscale using reference arithmetic.
+    // Store grayscale value in shared memory.
+}
+
+__syncthreads();
+
+// Calculate Sobel using shared-memory grayscale values.
+```
+
+Neighboring blocks may independently convert overlapping halo pixels.
+
+Do not introduce global synchronization between blocks.
+
+### 7.4 Output Equivalence
+
+The existing CPU and GPU processors produce grayscale, Sobel magnitude, and thresholded edge outputs.
+
+Preserve all required outputs for the primary benchmark.
+
+If grayscale output is required, write each grayscale output pixel exactly once using deterministic output ownership.
+
+Do not allow neighboring blocks to write duplicate halo outputs.
+
+A separate fused-output-only configuration may omit the global grayscale output if the application only requires Sobel magnitude and edges.
+
+Label that configuration explicitly as having different output requirements.
+
+Do not compare an output-only fused kernel against an implementation producing additional outputs without explaining the difference.
+
+### 7.5 Intermediate Memory-Traffic Analysis
+
+For a 640 x 480 grayscale image:
+
+```text
+Grayscale buffer size = 307200 bytes
+```
+
+A conventional separate-kernel implementation writes the complete intermediate grayscale image to global memory.
+
+The Sobel kernel subsequently reads grayscale neighborhoods from global memory.
+
+The fused tiled implementation can consume grayscale values directly from shared memory.
+
+If full grayscale output remains required, the global grayscale output write is still necessary, but the Sobel kernel no longer needs to read the intermediate global-memory grayscale buffer.
+
+If grayscale output is not required, both the intermediate global write and subsequent grayscale reads can be eliminated.
+
+Do not equate theoretical global-memory reference reductions with measured DRAM traffic reductions.
+
+### 7.6 Benchmark Matrix
+
+Use:
+
+```text
+G4A: Naive fused
+G4B: Shared-memory fused
+```
+
+Test representative block dimensions:
+
+```text
+16 x 8
+16 x 16
+32 x 4
+32 x 8
+```
+
+Do not introduce thread coarsening into the primary G4 experiment.
+
+Optionally implement a fused and coarsened configuration only after the required G4 variants are complete.
+
+### 7.7 G4 Timing
+
+A fused kernel has no independent grayscale-kernel or Sobel-kernel execution boundaries.
+
+Report combined kernel latency only.
+
+Do not fabricate individual grayscale or Sobel stage timings.
+
+Record:
+
+- Combined CUDA event latency.
+- GPU-resident synchronized host latency.
+- Host-to-host latency.
+- Kernel launch count.
+- Required input and output bytes.
+
+### 7.8 G4 Deliverables
+
+- Naive fused grayscale and Sobel kernel.
+- Shared-memory fused grayscale and Sobel kernel.
+- Output-equivalent correctness validation.
+- Separate versus fused kernel comparison.
+
+## 8. Benchmark Integration
+
+Extend the existing CUDA benchmark executable.
+
+Suggested modes:
+
+```text
+basic
+basic_sweep
+tiled
+tiled_sweep
+coarsened
+coarsened_sweep
+tiled_coarsened
+tiled_coarsened_sweep
+fused_naive
+fused_tiled
+fused_sweep
+all
+```
+
+Adapt names to existing conventions.
+
+Preserve the existing command-line structure:
+
+```text
+benchmark_gpu_cuda image trials mode warmups
+```
+
+Suggested execution:
+
+```bash
+./build/processor-cuda/benchmark_gpu_cuda \
+    src/img/original/JWST_first_image_640x480_rgb888.raw \
+    1000 tiled_sweep 10
+```
+
+Do not create separate unrelated benchmark executables unless required by the existing build architecture.
+
+Reuse common CUDA allocation, transfer, timing, and correctness utilities.
+
+## 9. Measurement Methodology
+
+Measure the following timing scopes independently.
+
+### GPU Kernel Execution
+
+Use CUDA events around the required kernel sequence.
+
+Exclude CPU-GPU copies and memory allocation.
+
+### GPU-Resident Host Wall-Clock
+
+Measure host submission and completion synchronization with input data already resident in GPU memory.
+
+### Host-to-Host Processing
+
+Include:
+
+- Host-to-device RGB input transfer.
+- Required GPU kernels.
+- Device-to-host transfers of all required outputs.
+- Completion synchronization.
+
+### Timing Validation
+
+Verify that all required work completes before stopping synchronized host-side timing.
+
+Where practical, collect paired CUDA event and host wall-clock measurements for the same execution as a diagnostic experiment.
+
+Keep instrumentation overhead separate from normal benchmark measurements.
+
+Record warmup counts and GPU operating conditions.
+
+Do not interpret independently measured stage medians as additive components of combined median latency.
+
+## 10. Benchmark Configuration
+
+Use the standard image:
 
 ```text
 src/img/original/JWST_first_image_640x480_rgb888.raw
 ```
 
-Default benchmark settings:
+Standard workload:
 
 ```text
-Trials: 1000
-Warmups: 10
-Width: 640
-Height: 480
-Format: RGB888
+Width:      640
+Height:     480
+Pixels:     307200
+Format:     RGB888
+Trials:     1000
+Warmups:    10 initially
 ```
 
-Support configurable trial counts:
+Evaluate whether additional warmup iterations are needed for reproducible GPU timing.
 
-```text
-100
-500
-1000
-2000
-5000
-```
+If necessary, standardize on 100 warmups for all final CUDA configurations, including G0.
 
-Suggested executable:
+Perform three independent benchmark runs for final selected configurations.
 
-```text
-build/processor-cuda/benchmark_gpu_cuda
-```
+Preserve independent result files.
 
-Suggested command:
+## 11. Correctness Verification
 
-```bash
-./build/processor-cuda/benchmark_gpu_cuda \
-    src/img/original/JWST_first_image_640x480_rgb888.raw \
-    1000 basic 10 \
-    > cuda_basic_1000.csv \
-    2> cuda_basic_1000.log
-```
+Use the existing serial CPU implementation as the functional reference.
 
-Support a block-size sweep mode, such as:
-
-```bash
-./build/processor-cuda/benchmark_gpu_cuda \
-    src/img/original/JWST_first_image_640x480_rgb888.raw \
-    1000 basic_sweep 10
-```
-
-These execution-mode names are suggestions.
-
-Adapt the interface to the actual repository architecture and document the final command-line arguments.
-
-## 14. Performance Metrics
-
-Preserve existing benchmark metrics:
-
-- Mean latency in milliseconds.
-- Median latency in milliseconds.
-- Mean-based processing FPS.
-- Median-based processing FPS.
-- Speedup relative to controlled scalar CPU execution.
-- Speedup relative to existing serial execution.
-
-Use:
-
-```text
-Mean FPS = 1000 / mean_latency_ms
-
-Median FPS = 1000 / median_latency_ms
-
-Speedup = CPU_reference_latency / GPU_latency
-```
-
-Add GPU-specific metrics:
-
-- Host-to-device transfer latency.
-- Device-to-host transfer latency.
-- Combined kernel latency.
-- Synchronized host submission and completion latency.
-- Total host-to-host latency.
-- Pixel throughput.
-- Thread-block geometry.
-- Grid geometry.
-
-Where supported, also report:
-
-- Standard deviation.
-- Minimum and maximum latency.
-- P95 latency.
-- P99 latency.
-
-Do not calculate CUDA parallel efficiency by dividing speedup by the number of CUDA cores or launched threads.
-
-GPU occupancy and hardware utilization should be evaluated separately using appropriate profiling tools.
-
-## 15. CPU Performance References
-
-Preserve the existing CPU benchmark results.
-
-The previously measured representative combined latencies are:
-
-| CPU implementation | Median latency |
-|---|---:|
-| Existing serial | 2.0355 ms |
-| Controlled scalar | 1.9082 ms |
-| Manual threading, 6 workers | 0.8239 ms |
-| Auto-vectorized | 0.5006 ms |
-| OpenMP SIMD | 0.5007 ms |
-| Manual NEON | 0.4687 ms |
-| OpenMP scalar, 6 threads | 0.3326 ms |
-| OpenMP, 6 threads | 0.3228 ms |
-| OpenMP + NEON, 6 threads | 0.0879 ms |
-
-These values are historical references from previous experiments, not newly measured results.
-
-If practical, reuse the existing CPU implementations to measure contemporary reference values under the same operating conditions.
-
-Compare the GPU against both:
-
-1. Controlled scalar CPU execution.
-2. Optimized six-thread OpenMP + NEON execution.
-
-Report GPU-resident kernel comparisons separately from host-to-host comparisons.
-
-Do not claim an end-to-end GPU speedup using kernel-only timing.
-
-## 16. Correctness Verification
-
-Use the existing serial CPU processor as the functional reference.
-
-Compare:
-
-```text
-Grayscale output
-Sobel magnitude output
-Thresholded edge output
-```
-
-Report mismatch counts for every tested CUDA configuration.
-
-All configurations must produce:
+Report:
 
 ```text
 mismatches gray=0 sobel=0 edges=0
 ```
 
+Validate every supported implementation and benchmark configuration.
+
 Test:
 
-- Standard 640 × 480 JWST image.
-- Image widths not divisible by block width.
-- Image heights not divisible by block height.
-- Minimum supported image dimensions.
+- Standard JWST image.
+- Width not divisible by block width.
+- Height not divisible by block height.
+- Width not divisible by coarsened output width.
+- Partial shared-memory tiles.
+- Small valid images.
 - Uniform black and white images.
-- Maximum-contrast edges.
+- High-contrast edges.
 - Random RGB888 images.
 
-Use Compute Sanitizer where available:
+Check CUDA API and kernel execution errors.
 
-```bash
-compute-sanitizer --tool memcheck ./benchmark_gpu_cuda ...
+Use Compute Sanitizer where available.
+
+Do not include verification or sanitizer instrumentation in performance measurements.
+
+## 12. Performance Metrics
+
+Preserve existing metrics:
+
+```text
+Mean latency
+Median latency
+Mean-based FPS
+Median-based FPS
 ```
 
-Do not use sanitizer-enabled runs for performance measurements.
+Calculate GPU optimization speedup:
 
-Verify CUDA allocation, launch, execution, and synchronization errors.
+```text
+Optimization speedup =
+    G0 median latency / Optimized GPU median latency
+```
 
-## 17. CSV Output
+Calculate controlled scalar-relative speedup:
 
-Keep CSV output on stdout and diagnostic information on stderr.
+```text
+Scalar-relative speedup =
+    Controlled scalar CPU median latency /
+    GPU median latency
+```
 
-Reuse the existing benchmark schema where practical.
+Calculate optimized CPU-relative speedup:
 
-Suggested additional fields:
+```text
+Optimized CPU-relative speedup =
+    OpenMP + NEON median latency /
+    GPU median latency
+```
+
+Compare equivalent timing scopes and output requirements.
+
+Report kernel-only comparisons and host-to-host comparisons separately.
+
+## 13. CSV Reporting
+
+Extend the existing CSV schema.
+
+Suggested additional metadata:
 
 ```csv
-implementation,architecture,stage,timing_scope,block_x,block_y,threads_per_block,grid_x,grid_y,trials,warmups,mean_ms,median_ms,mean_based_fps,median_based_fps,scalar_speedup,optimized_cpu_speedup
+implementation,variant,stage,timing_scope,block_x,block_y,threads_per_block,grid_x,grid_y,coarsening_factor,output_tile_x,output_tile_y,shared_bytes_per_block,kernel_launches,output_mode,trials,warmups,mean_ms,median_ms,mean_based_fps,median_based_fps,g0_speedup,scalar_speedup,optimized_cpu_speedup
 ```
 
-Suggested timing scopes:
+Preserve existing CSV compatibility where practical.
 
-```text
-kernel
-gpu_resident_host_wall
-transfer
-host_to_host
-```
+Only emit meaningful stage and timing-scope combinations.
 
-Suggested stages:
+Record separate rows for output-equivalent and output-only variants.
 
-```text
-grayscale
-sobel
-combined
-h2d
-d2h
-```
+Do not overwrite previous datasets.
 
-Only emit stage and timing-scope combinations that are meaningful.
+## 14. GPU Profiling
 
-Record sufficient metadata to reproduce each configuration.
+Profile representative configurations rather than every parameter combination.
 
-Do not overwrite existing CPU benchmark datasets.
+Select:
 
-## 18. Build Configuration
+- G0 best validated basic configuration.
+- G1 best shared-memory configuration.
+- G2 best coarsening configuration.
+- G3 best combined configuration.
+- G4 best fused configuration.
 
-Integrate CUDA into the existing Makefile or CMake build system.
-
-Use the installed CUDA compiler.
-
-For Jetson Orin Nano, target compute capability 8.7 where supported.
-
-Example NVCC configuration:
-
-```bash
-nvcc -O3 -arch=sm_87
-```
-
-Example CMake configuration:
-
-```cmake
-enable_language(CUDA)
-
-set_target_properties(
-    benchmark_gpu_cuda
-    PROPERTIES CUDA_ARCHITECTURES 87
-)
-```
-
-Adapt these examples to the existing build system.
-
-Preserve compatible C++ language standards and CPU compiler settings.
-
-Do not introduce fast-math options that change numerical behavior.
-
-Do not break CPU-only builds on systems without CUDA.
-
-## 19. GPU Profiling
-
-Provide reproducible Nsight Compute profiling commands for the basic kernels.
-
-Investigate supported metrics and sections covering:
+Use Nsight Compute where available to collect:
 
 - Kernel duration.
 - Achieved occupancy.
-- SM utilization.
-- Memory throughput.
-- Global-memory transactions.
-- L1 and L2 cache behavior.
 - Registers per thread.
-- Warp execution efficiency.
+- Register spilling.
+- SM utilization.
+- DRAM throughput.
+- L1 and L2 cache behavior.
+- Global-memory transactions.
+- Shared-memory bank conflicts.
 - Warp stall reasons.
-- Launch statistics.
 
-Provide Nsight Systems commands for investigating:
+Use compiler resource reports, such as NVCC ptxas verbose output, if hardware profiling is unavailable.
 
-- CPU-side kernel submission.
-- CUDA API calls.
-- Kernel execution timeline.
-- Synchronization.
-- Host-to-device and device-to-host transfers.
+Provide Nsight Systems commands for launch and synchronization analysis where supported.
 
-Use a small number of profiling iterations.
+Do not make successful profiler execution a prerequisite for ordinary benchmark correctness or performance measurements.
 
-Do not combine profiler-instrumented timings with ordinary benchmark results.
+## 15. Final Experimental Sequence
 
-Discover actual supported metrics for the installed Nsight version rather than assuming every metric is available.
+### Phase A — Baseline
 
-If profiling tools are unavailable or fail on the target platform, document the limitation and preserve the ordinary benchmark implementation.
+- Validate G0 timing and correctness.
+- Establish stable benchmark operating conditions.
+- Select representative G0 block dimensions.
 
-## 20. Experimental Methodology
+### Phase B — Individual Optimizations
 
-### Experiment A: Initial Correctness
+- Implement and benchmark G1.
+- Implement and benchmark G2.
+- Identify the effect of tiling and coarsening independently.
 
-- Use 100 trials and 10 warmups.
-- Use the default 16 × 16 block configuration.
-- Verify bit-exact output.
+### Phase C — Combined Optimization
 
-### Experiment B: Basic GPU Performance
+- Implement and benchmark G3.
+- Compare against G0, G1, and G2.
+- Investigate whether the individual optimizations provide complementary benefits.
 
-- Use 1000 trials and 10 warmups.
-- Measure grayscale, Sobel, and combined kernel execution.
-- Measure host-to-host latency.
-- Compare against controlled scalar and optimized CPU references.
+### Phase D — Kernel Fusion
 
-### Experiment C: Thread-Block Geometry
+- Implement G4A and G4B.
+- Compare naive fusion against shared-memory fusion.
+- Compare against equivalent separate-kernel implementations.
 
-- Sweep supported block dimensions.
-- Use 1000 trials per configuration.
-- Compare grayscale and Sobel performance.
-- Identify the fastest tested block geometry.
+### Phase E — Final Validation
 
-### Experiment D: Reproducibility
-
+- Select the fastest validated configuration from each implementation.
 - Execute three independent benchmark runs.
-- Use 1000 measured trials per run.
-- Preserve each result file independently.
-- Compare median and mean latency across runs.
+- Collect correctness results.
+- Collect representative profiling metrics where available.
+- Produce a consolidated architecture comparison.
 
-### Experiment E: GPU Profiling
+## 16. Final Comparison Requirements
 
-- Profile the default and fastest block configurations.
-- Compare occupancy, memory behavior, and execution efficiency.
-- Identify potential bottlenecks for the subsequent shared-memory implementation.
+Produce a summary containing:
 
-### Experiment F: Image Resolution Scaling
+| Implementation | Optimization |
+|---|---|
+| G0 | Basic SIMT |
+| G1 | Shared-memory tiling |
+| G2 | Thread coarsening |
+| G3 | Tiling and coarsening |
+| G4A | Naive kernel fusion |
+| G4B | Shared-memory kernel fusion |
 
-Optional after completing the standard benchmark.
+For each implementation, report:
 
-Compare:
+- Selected block dimensions.
+- Selected coarsening factor.
+- Median kernel latency.
+- GPU-resident host latency.
+- Host-to-host latency.
+- Median-based FPS.
+- Speedup relative to G0.
+- Speedup relative to controlled scalar CPU.
+- Speedup relative to optimized OpenMP + NEON.
+- Correctness mismatch counts.
 
-```text
-640 × 480
-1280 × 720
-1920 × 1080
-3840 × 2160
-```
+Do not assume that each optimization must outperform the previous implementation.
 
-Benchmark the optimized CPU at the same resolutions when conducting CPU–GPU comparisons.
+A correctly measured performance regression is a valid architectural result.
 
-Preserve image format and algorithm semantics.
+## 17. Build Configuration
 
-## 21. Documentation
+Extend the existing CUDA build configuration.
 
-Update README files with:
+Use the same CUDA architecture, compiler options, and numerical settings as G0.
 
-- CUDA basic architecture overview.
-- SIMT execution organization.
-- Thread, warp, block, and grid definitions.
-- Grayscale and Sobel kernel organization.
-- Global-memory access patterns.
-- CPU–GPU memory-management behavior.
+For Jetson Orin Nano, target `sm_87` where supported.
+
+Do not enable fast-math options that change numerical behavior.
+
+Preserve CPU-only build support.
+
+Avoid unnecessary external dependencies.
+
+## 18. Documentation
+
+Update CUDA documentation with:
+
+- Architectural motivation for G1 through G4.
+- Shared-memory and halo-loading organization.
+- Thread-coarsening mappings.
+- Combined tiling and coarsening organization.
+- Kernel-fusion dataflow.
+- Synchronization requirements.
+- Memory-traffic analysis.
+- Resource and occupancy tradeoffs.
 - Build instructions.
 - Benchmark commands.
-- Timing measurement boundaries.
-- Correctness verification.
-- Block-size sweep.
-- CSV reporting format.
-- Profiling commands.
+- Correctness methodology.
+- Performance comparison.
 - Known limitations.
 
-## 22. Deliverables
+## 19. Final Deliverables
 
 Provide:
 
-1. Basic CUDA grayscale kernel.
-2. Basic CUDA Sobel kernel.
-3. Combined two-kernel processor.
-4. GPU memory-management implementation.
-5. Configurable block dimensions.
-6. CUDA device-property reporting.
-7. CUDA event timing.
-8. Synchronized host wall-clock timing.
-9. Host-to-host latency measurement.
-10. Integrated benchmark executable.
-11. Bit-exact correctness verification.
-12. CSV performance reporting.
-13. Updated build configuration.
-14. Updated README.
-15. GPU profiling commands.
-16. Summary of modified and newly created files.
-17. Reproducible Jetson benchmark commands.
+1. G1 shared-memory tiled Sobel.
+2. G2 thread-coarsened grayscale and Sobel.
+3. G3 tiled and coarsened Sobel.
+4. G4A naive fused grayscale and Sobel.
+5. G4B shared-memory fused grayscale and Sobel.
+6. Integrated CUDA benchmark modes.
+7. Configurable block dimensions and coarsening factors.
+8. Bit-exact correctness verification.
+9. Extended CSV reporting.
+10. Updated build configuration.
+11. Updated documentation.
+12. Reproducible benchmark commands.
+13. Representative profiling commands.
+14. Consolidated G0-G4 performance summary.
+15. Summary of modified files and remaining limitations.
 
-Build and validate using the available environment.
+The implementation scope ends at G4.
 
-If the Jetson target is unavailable, distinguish compilation or local validation from actual hardware execution.
+Do not introduce unified memory, mapped memory, CUDA Graphs, asynchronous multistream processing, or neural networks.
 
-Do not fabricate benchmark or profiling results.
-
-Do not implement shared-memory tiling, thread coarsening, kernel fusion, or other advanced CUDA optimizations during this phase.
+If Jetson hardware is unavailable, report the extent of local build and correctness validation without fabricating target-hardware performance results.

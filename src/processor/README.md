@@ -401,3 +401,89 @@ Local GPU tests exercised both fixtures and odd image and block dimensions
 on an RTX 3080. The local WSL GPU debugger blocked Compute Sanitizer
 initialization. Run the sanitizer check, correctness tests, and timing and
 profiling sweeps on Jetson.
+
+## CUDA optimization experiments (G0–G4)
+
+The same `benchmark_gpu_cuda` executable supports the full pipeline matrix.
+Every configuration returns grayscale, scaled Sobel magnitude, and thresholded
+edges, including the two fused variants.
+
+| Stage | Mode | Grayscale and Sobel organization |
+| --- | --- | --- |
+| G0 | `basic` | Separate global-memory kernels |
+| G1 | `tiled` | G0 grayscale, then shared-memory Sobel with a one-pixel halo |
+| G2 | `coarsened`, `coarsened_sobel` | Global-memory Sobel with 1, 2, 4, or 8 horizontal outputs per thread. The Sobel-only mode retains G0 grayscale |
+| G3 | `tiled_coarsened` | G0 grayscale, then shared-memory Sobel with 1, 2, or 4 horizontal outputs per thread |
+| G4A | `fused_naive` | One launch. Each thread converts its own pixel and the eight RGB neighbors it needs |
+| G4B | `fused_tiled` | One launch. Threads cooperatively convert an RGB tile plus halo into shared grayscale, then compute Sobel |
+
+For coarsening factor C, output lane k uses `threadIdx.x + k * blockDim.x`,
+so adjacent threads still access adjacent pixels in each iteration. In G1,
+G3, and G4B all threads participate in loading and reach the block barrier
+before output bounds checks. A tile producing `Bx*C` by `By` outputs uses
+`(Bx*C + 2)*(By + 2)` shared bytes. For a complete tile the nominal Sobel
+input-reference ratio is `8*Bx*C*By / shared_bytes`. Hardware caching,
+bank conflicts, and partial tiles affect actual transactions. G4B writes
+grayscale once per owned pixel and consumes neighboring grayscale directly
+from shared memory. Halo loaders never write neighboring outputs.
+
+From the directory containing `src/`, build and validate on Jetson:
+
+```sh
+make -f src/processor/cuda/basic/Makefile -j6
+gpu=./build/processor-cuda/benchmark_gpu_cuda
+image=src/img/original/JWST_first_image_640x480_rgb888.raw
+"$gpu" "$image" 1 check_all 0 2> cuda_g0_g4_correctness.log
+compute-sanitizer --tool memcheck --error-exitcode 1 "$gpu" "$image" 1 check_all 0
+compute-sanitizer --tool synccheck --error-exitcode 1 "$gpu" "$image" 1 check_all 0
+```
+
+`check_all` tests the full matrix on the fixture and synthetic frames,
+including zero borders, partial tiles, odd dimensions, and an exact threshold
+case. For a single variant use, for example, `check_tiled_coarsened 0 17x9 4`
+after the fixture and trial-count arguments.
+
+Use `all` for the full timing matrix or a named mode with an optional
+`XxY` block and factor. Append `_sweep` to a mode to benchmark its matrix.
+`fused_sweep` includes both fused variants. G0 and G1 use the six basic
+block shapes. G2 and G3 use 16×8 and 32×4. G4 uses 16×8, 16×16, 32×4,
+and 32×8. Optimized runs also measure same-block G0 references.
+
+```sh
+"$gpu" "$image" 1000 tiled_coarsened 100 32x4 4 > cuda_g3_32x4_c4.csv
+for run in 1 2 3; do
+    OMP_PROC_BIND=false "$gpu" "$image" 1000 all 100 \
+        > "cuda_g0_g4_run${run}.csv" 2> "cuda_g0_g4_run${run}.log" || break
+done
+```
+
+Use the same power mode, clock settings, and input for all repetitions.
+The CSV preserves its existing prefix and adds coarsening, output-tile
+geometry, shared bytes, kernel count, output contract, and matched G0
+speedup. For a combined two-kernel row, the main grid describes Sobel and
+`grayscale_grid_x` gives the grayscale grid width at the same grid height.
+Transfer rows have zero launches and retain the pipeline geometry as
+configuration metadata. Fused modes have only combined compute timings.
+Compare host-to-host for CPU-resident inputs and outputs, and compare kernel
+rows separately for GPU-resident workloads. Each G0 speedup compares the
+same timing scope and block shape within its run.
+
+After the sweep, profile the selected block and factor for each variant.
+The examples use G3 with 32×4 and factor 4:
+
+```sh
+nsys profile --trace=cuda,osrt -o cuda_g3_timeline \
+    "$gpu" "$image" 3 tiled_coarsened 1 32x4 4
+ncu --kernel-name-base function --kernel-name 'regex:sobel_tiled_kernel' \
+    --launch-count 4 --section LaunchStats --section Occupancy \
+    -o cuda_g3_kernels "$gpu" "$image" 3 tiled_coarsened 1 32x4 4
+make -f src/processor/cuda/basic/Makefile BUILD=build/processor-cuda-resources \
+    NVCC_FLAGS=-Xptxas=-v
+```
+
+For the presentation, select configurations by the median of the three
+host-to-host medians and report the range across runs. Include matched
+kernel and GPU-resident host timings, FPS, CPU and G0 speedups, and the
+correctness counts for the selected runs. Occupancy and measured traffic
+require profiling. The compiler resource report gives registers and
+spills, and tile geometry gives the dynamic shared allocation.

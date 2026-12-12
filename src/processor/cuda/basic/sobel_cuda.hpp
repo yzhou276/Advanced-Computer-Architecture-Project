@@ -23,10 +23,26 @@ struct CudaGeometry {
     unsigned grid_x;
     unsigned grid_y;
     unsigned warp_size;
+    unsigned factor = 1;
+    unsigned shared_bytes = 0;
 };
 
 /** @brief Stage selection for individual launches and event measurements. */
 enum class CudaStage { grayscale, sobel, combined };
+
+/** @brief CUDA pipeline implementation to launch. */
+enum class CudaVariant {
+    basic, tiled, coarsened, coarsened_sobel, tiled_coarsened, fused_naive, fused_tiled
+};
+
+/**
+ * @brief Determine whether a variant only supports combined processing.
+ * @param variant Kernel implementation.
+ * @return True for either fused kernel.
+ */
+constexpr bool is_fused(CudaVariant variant) {
+    return variant == CudaVariant::fused_naive || variant == CudaVariant::fused_tiled;
+}
 
 /**
  * @brief Manage one RGB888, grayscale, magnitude, and edge buffer on the active GPU.
@@ -40,8 +56,11 @@ public:
      * @param columns Positive image width.
      * @param rows Positive image height.
      * @param block Requested two-dimensional thread block.
+     * @param variant Kernel implementation.
+     * @param factor Horizontal coarsening factor.
      */
-    CudaProcessor(int columns, int rows, CudaBlock block = {});
+    CudaProcessor(int columns, int rows, CudaBlock block = {},
+                  CudaVariant variant = CudaVariant::basic, unsigned factor = 1);
 
     /** @brief Release CUDA buffers and timing events. */
     ~CudaProcessor();
@@ -82,6 +101,12 @@ public:
     void synchronize();
 
     /**
+     * @brief Seed all device output planes before a correctness check.
+     * @param value Byte used to fill all three planes.
+     */
+    void fill_outputs(std::uint8_t value);
+
+    /**
      * @brief Time a GPU-resident stage with CUDA events and wait for completion.
      * @param stage Stage to enqueue. Its input must already be initialized.
      * @return Elapsed CUDA event time in milliseconds.
@@ -90,9 +115,10 @@ public:
 
     /**
      * @brief Return the validated launch dimensions.
+     * @param stage Grayscale, Sobel, or the final launch of the combined pipeline.
      * @return Block and grid dimensions and the device warp size.
      */
-    CudaGeometry geometry() const;
+    CudaGeometry geometry(CudaStage stage = CudaStage::combined) const;
 
     /**
      * @brief Print properties and runtime versions for the current CUDA device.
