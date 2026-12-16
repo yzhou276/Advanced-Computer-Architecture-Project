@@ -31,6 +31,7 @@
 namespace {
 
 using Plane = std::vector<std::uint8_t>;
+// Match the worker counts supported by the manual-thread backend.
 constexpr std::array<std::size_t, 5> worker_counts{1, 2, 3, 4, 6};
 
 // Report exact byte comparisons for each output plane.

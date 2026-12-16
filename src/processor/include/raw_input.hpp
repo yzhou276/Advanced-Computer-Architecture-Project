@@ -29,6 +29,7 @@ inline std::vector<std::uint8_t> read_rgb(const std::filesystem::path& path) {
     std::vector<std::uint8_t> rgb(rgb_frame_bytes);
     const auto bytes = static_cast<std::streamsize>(rgb.size());
     input.read(reinterpret_cast<char*>(rgb.data()), bytes);
+    // A valid raw input contains exactly one frame, without headers or padding.
     if (input.gcount() != bytes || input.peek() != std::char_traits<char>::eof()) {
         throw std::runtime_error("Expected exactly 921600 RGB888 bytes in " + path.string());
     }

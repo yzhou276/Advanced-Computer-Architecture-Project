@@ -36,6 +36,7 @@ struct DlpRows {
     SobelInterior sobel;
 };
 
+// Each experiment selects a kernel pair without changing the row traversal.
 extern const DlpRows scalar_rows;
 extern const DlpRows auto_vectorized_rows;
 extern const DlpRows omp_simd_rows;

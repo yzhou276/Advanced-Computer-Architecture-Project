@@ -53,8 +53,8 @@ PROCESSOR_HOST_DEVICE inline std::uint8_t grayscale_pixel(const std::uint8_t* rg
  * @return Unsigned magnitude in the MATLAB reference's 12-bit range.
  */
 PROCESSOR_HOST_DEVICE inline std::uint16_t sobel_magnitude(const std::uint8_t* top,
-                                     const std::uint8_t* middle,
-                                     const std::uint8_t* bottom) {
+                                                         const std::uint8_t* middle,
+                                                         const std::uint8_t* bottom) {
     // Each gradient is in [-1020, 1020] and fits in the reference's signed 11 bits.
     const std::int32_t gx = -top[0] + top[2] - 2 * middle[0] + 2 * middle[2]
         - bottom[0] + bottom[2];

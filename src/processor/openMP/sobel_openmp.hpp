@@ -9,6 +9,8 @@
 
 namespace processor {
 
+// Team configuration applies to the standalone stages and the shared region.
+
 /** @brief Supported OpenMP row distribution policies. */
 enum class OpenMpSchedule { static_rows, dynamic_rows, guided_rows };
 

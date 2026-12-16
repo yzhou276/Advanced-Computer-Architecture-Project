@@ -49,6 +49,8 @@ inline void sobel_dlp_row(SobelInterior kernel, const std::uint8_t* gray,
     }
     sobel[0] = sobel[columns - 1] = 0;
     edges[0] = edges[columns - 1] = 0;
+
+    // The interior kernel reads the rows directly from the shared grayscale plane.
     const auto* middle = gray + offset;
     kernel(middle - columns, middle, middle + columns, sobel, edges, columns);
 }

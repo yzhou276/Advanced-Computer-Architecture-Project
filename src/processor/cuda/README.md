@@ -109,5 +109,5 @@ the GPU. `gpu_resident_host_wall` includes host submission and synchronization.
 `host_to_host` also includes RGB upload and the download of all three outputs.
 Fused modes report combined compute timings because they run one kernel.
 
-See the [processor README](../README.md) for profiling and timing methodology
-and the [implementation plan](IMPLEMENTATION_PLAN.md) for the experiment matrix.
+See the [processor README](../README.md#cuda-optimization-experiments-g0g4) for
+the experiment matrix, profiling commands, and timing methodology.

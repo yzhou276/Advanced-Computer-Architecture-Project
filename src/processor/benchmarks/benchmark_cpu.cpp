@@ -203,6 +203,7 @@ constexpr DlpVariant scalar_openmp{"openmp_scalar", controlled.kernels, controll
 constexpr DlpVariant neon_openmp{"openmp_neon", intrinsics.kernels, intrinsics.vectorization,
                                  intrinsics.flags};
 
+// Dispatch the vectorization sweep separately from the thread-only modes.
 bool is_dlp_mode(std::string_view mode) {
     return mode == "dlp" || mode == controlled.mode || mode == automatic.mode
         || mode == directives.mode || mode == intrinsics.mode
@@ -248,6 +249,7 @@ void check_dlp_outputs(const Outputs& reference, const Outputs& output,
     }
 }
 
+// Seed destination planes so unwritten pixels can be caught during validation.
 void poison_outputs(Outputs& output) {
     output.gray.fill(0xA5);
     output.sobel.fill(0xA5);

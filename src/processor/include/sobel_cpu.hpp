@@ -9,6 +9,8 @@
 
 namespace processor {
 
+// The serial interface processes the fixed frame geometry in fixed_point.hpp.
+
 /**
  * @brief Convert one packed RGB888 frame to an 8-bit grayscale frame.
  * @param rgb Input buffer of 921600 bytes in row-major RGB order.

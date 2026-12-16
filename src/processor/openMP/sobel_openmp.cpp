@@ -36,6 +36,7 @@ void sobel_row(const std::uint8_t* gray, std::uint8_t* sobel, std::uint8_t* edge
     magnitudes[0] = magnitudes[columns - 1] = 0;
     thresholded[0] = thresholded[columns - 1] = 0;
 
+
     const auto* middle = gray + offset;
     for (std::size_t left = 0; left < columns - 2; ++left) {
         const auto* window = middle + left;

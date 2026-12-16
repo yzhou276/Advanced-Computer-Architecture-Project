@@ -1,3 +1,4 @@
+%% Configure the packed RGB888 fixture
 hsize = 640;
 vsize = 480;
 bytesPerPixel = 3;
@@ -35,7 +36,9 @@ G_fi = fi(G, 0, 8, 0);
 B_fi = fi(B, 0, 8, 0);
 coefR = fi(77,  0, 8, 0);
 coefG = fi(150, 0, 8, 0);
-coefB = fi(29,  0, 8, 0);% Product widths:
+coefB = fi(29,  0, 8, 0);
+
+% Product widths:
 % 8-bit pixel x 8-bit coefficient can require up to 16 bits.
 prodR = fi(R_fi .* coefR, 0, 16, 0);
 prodG = fi(G_fi .* coefG, 0, 16, 0);
@@ -58,7 +61,8 @@ grayMatlabRgbLinear = [grayMatlab, grayMatlab, grayMatlab];
 % MATLAB images are [row, column, channel].
 matlabGrayRgbImg = reshape(grayMatlabRgbLinear, [hsize, vsize, 3]);
 matlabGrayRgbImg = permute(matlabGrayRgbImg, [2, 1, 3]);
-%%
+
+%% Compute Sobel gradients over the image interior
 cfg.hsize = 640;
 cfg.vsize = 480;
 cfg.pixel_width_din = 8;
@@ -104,12 +108,12 @@ sobelFi = fi(zeros(cfg.vsize, cfg.hsize), 0, cfg.pixel_width_din, 0);
 sobelCenter = bitsra(mag, cfg.sobel_dout - cfg.pixel_width_din);
 sobelFi(2:end-1, 2:end-1) = fi(sobelCenter, 0, cfg.pixel_width_din, 0);
 
-
 sobelImage = uint8(sobelFi);
 figure;
 imshow(sobelImage);
 title('Sobel Output: 8 MSBs of Q12 Magnitude');
-%%
+
+%% Threshold the unscaled magnitude and retain the zero border
 threshold_q12 = 200;
 
 edgeCenter = mag > threshold_q12;

@@ -40,6 +40,7 @@ $(BUILD)/sobel_cpu_threaded.o: $(PROCESSOR)/src/cpu/sobel_cpu_threaded.cpp | $(B
 $(BUILD)/sobel_openmp.o: $(PROCESSOR)/openMP/sobel_openmp.cpp | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(COMMON) -O2 -fopenmp -MMD -MP -c $< -o $@
 
+# Build the same row source with isolated vectorization settings.
 $(BUILD)/scalar.o: $(NEON)/compiler_rows.cpp | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(COMMON) -O3 $(SCALAR_FLAGS) -DPROCESSOR_ROW_VARIANT=scalar_rows -MMD -MP -c $< -o $@
 
@@ -75,6 +76,7 @@ $(BUILD)/test_cpu_neon: $(BUILD)/test_cpu_neon.o $(LEGACY) $(VECTORS)
 $(addprefix $(BUILD)/,benchmark_cpu test_cpu benchmark_cpu_neon test_cpu_neon):
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -pthread -fopenmp $^ $(LDLIBS) -o $@
 
+# Disassemble each object so the generated instructions can be compared.
 $(BUILD)/%.asm: $(BUILD)/%.o
 	$(OBJDUMP) -drC $< > $@
 

@@ -28,6 +28,8 @@ void grayscale_row(const std::uint8_t* rgb, std::uint8_t* gray, int columns) {
         vst1q_u8(gray + col, vshrn_high_n_u16(vshrn_n_u16(low, grayscale_shift),
                                              high, grayscale_shift));
     }
+
+    // Finish a partial vector with the shared scalar grayscale rule.
     for (; col < columns; ++col) {
         gray[col] = grayscale_pixel(rgb + static_cast<std::size_t>(col) * rgb_bytes_per_pixel);
     }
@@ -64,6 +66,8 @@ void sobel_interior(const std::uint8_t* top, const std::uint8_t* middle,
         // A true lane is all ones, so narrowing yields the required byte value 255.
         vst1_u8(edges + col, vmovn_u16(vcgtq_u16(magnitude, threshold)));
     }
+
+    // Stop the scalar tail before the right border, which the caller clears.
     for (; col < columns - 1; ++col) {
         const auto left = col - 1;
         const auto magnitude = sobel_magnitude(top + left, middle + left, bottom + left);

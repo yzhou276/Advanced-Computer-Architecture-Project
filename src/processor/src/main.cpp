@@ -46,6 +46,8 @@ int main(int argc, char* argv[]) {
         Frame gray(processor::pixel_count);
         Frame sobel(processor::pixel_count);
         Frame edges(processor::pixel_count);
+
+        // Sobel reads neighboring rows, so finish the grayscale plane first.
         processor::grayscale_cpu(rgb.data(), gray.data());
         processor::sobel_cpu(gray.data(), sobel.data(), edges.data());
 

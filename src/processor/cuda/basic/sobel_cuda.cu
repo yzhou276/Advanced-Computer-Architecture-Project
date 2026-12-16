@@ -408,6 +408,7 @@ void CudaProcessor::fill_outputs(std::uint8_t value) {
     }
 }
 
+// Event timing begins after the input is staged on the device.
 double CudaProcessor::measure_kernel(CudaStage stage) {
     check(cudaEventRecord(state_->start), "cudaEventRecord start");
     launch(stage);

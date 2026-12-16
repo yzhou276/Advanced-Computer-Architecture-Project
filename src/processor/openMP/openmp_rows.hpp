@@ -45,6 +45,8 @@ public:
         default:
             throw std::invalid_argument("Unknown OpenMP schedule");
         }
+
+        // The runtime schedule is scoped to this call and restored on exit.
         omp_get_schedule(&previous_, &previous_chunk_);
         omp_set_schedule(schedule, chunk);
     }

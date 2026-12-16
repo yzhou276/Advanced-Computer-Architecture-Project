@@ -387,6 +387,8 @@ ScopeMedians benchmark_cuda(CudaProcessor& gpu, const std::uint8_t* rgb, Outputs
         pass(stage, stage_names[stage], "kernel", static_cast<int>(stage), 0,
              [&] { return gpu.measure_kernel(kernel_stages[stage]); });
     }
+
+    // End each host-wall sample after the measured operation completes.
     const auto synchronized = [&](const auto& operation) {
         return wall_ms([&] {
             operation();

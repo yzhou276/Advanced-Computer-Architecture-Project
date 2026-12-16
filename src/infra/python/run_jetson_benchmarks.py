@@ -22,6 +22,7 @@ EXPECTED_ROWS = {
 
 
 def positive_integer(value):
+    """Parse a strictly positive trial or run count for argparse."""
     try:
         number = int(value)
     except ValueError:
@@ -64,6 +65,7 @@ def main():
                 print(f"Could not start benchmark: {error}", file=sys.stderr)
                 return 1
 
+            # The executable can print a run preamble before the CSV header.
             rows = []
             found_header = False
             for line in result.stdout.splitlines():

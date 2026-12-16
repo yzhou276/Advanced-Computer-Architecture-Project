@@ -9,7 +9,8 @@
 
 namespace processor {
 
-// Each callback writes one row. The paired traversal waits before reading any halo.
+// Both standalone and paired traversals use the same row kernels.
+// The paired traversal waits for all grayscale writes before any Sobel halo read.
 int grayscale_dlp_openmp(const DlpRows& kernels, const std::uint8_t* rgb,
                          std::uint8_t* gray, const OpenMpConfig& config) {
     return detail::run_openmp_rows(config, [&](int row) {

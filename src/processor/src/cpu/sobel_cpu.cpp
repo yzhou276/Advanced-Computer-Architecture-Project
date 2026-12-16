@@ -22,6 +22,7 @@ void sobel_cpu(const std::uint8_t* gray, std::uint8_t* sobel, std::uint8_t* edge
     std::fill_n(sobel, pixel_count, 0);
     std::fill_n(edges, pixel_count, 0);
 
+    // Visit only pixels with a complete 3 x 3 input window.
     for (std::size_t row = 1; row < height - 1; ++row) {
         for (std::size_t col = 1; col < width - 1; ++col) {
             const std::size_t center = row * width + col;

@@ -10,6 +10,8 @@
 
 namespace processor {
 
+// OpenMP distributes rows while the selected DLP kernel processes pixels within a row.
+
 /**
  * @brief Convert RGB888 to grayscale in one OpenMP region.
  * @param kernels Row kernels for the selected experiment.

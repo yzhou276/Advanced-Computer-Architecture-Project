@@ -21,6 +21,7 @@ def main() -> None:
 
     try:
         with args.raw_binary_path.open("rb") as source:
+            # Read one extra byte to detect trailing data without loading it all.
             pixels = source.read(FRAME_BYTES + 1)
         if len(pixels) > FRAME_BYTES:
             parser.error(f"expected exactly {FRAME_BYTES:,} raw bytes, found more")

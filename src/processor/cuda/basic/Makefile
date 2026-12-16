@@ -12,9 +12,11 @@ CPU_TARGET_FLAGS ?= $(if $(AARCH64),-mcpu=cortex-a78ae)
 INCLUDES := -I$(PROCESSOR)/include -I$(PROCESSOR)/neon -I$(PROCESSOR)/openMP -I$(PROCESSOR)/benchmarks
 COMMON := -std=c++17 $(INCLUDES)
 HOST_FLAGS := -Wall -Wextra -pedantic $(CPU_TARGET_FLAGS)
+# Keep the controlled CPU reference independent of compiler auto-vectorization.
 SCALAR_FLAGS := -fno-tree-loop-vectorize -fno-tree-slp-vectorize
 OBJECTS := $(addprefix $(BUILD)/,benchmark_gpu_cuda.o sobel_cuda.o sobel_cpu.o scalar.o)
 
+# Include the optimized CPU comparison when building on an AArch64 target.
 ifneq ($(AARCH64),)
 OBJECTS += $(addprefix $(BUILD)/,neon.o dlp_openmp.o)
 BENCH_HOST_FLAGS := -DPROCESSOR_CUDA_NEON -fopenmp

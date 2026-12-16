@@ -83,6 +83,7 @@ def prompt_output_base(input_path: Path, hsize: int, vsize: int) -> Path:
 
 
 def convert_image(input_path: Path, hsize: int, vsize: int, output_base: Path) -> None:
+    """Write a preview and packed RGB bytes from the same resized image."""
     with Image.open(input_path) as image:
         rgb_image = image.convert("RGB")
         resized_image = rgb_image.resize((hsize, vsize), Image.Resampling.LANCZOS)

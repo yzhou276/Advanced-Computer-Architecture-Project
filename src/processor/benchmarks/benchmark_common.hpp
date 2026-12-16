@@ -93,6 +93,8 @@ inline void print_metrics(std::string_view mode, std::string_view stage, const L
     const auto [mean, median] = latency;
     std::cout << mode << ',' << stage << ',' << mean << ',' << median << ','
               << 1000.0 / mean << ',' << 1000.0 / median << ',';
+
+    // Leave speedup and efficiency fields empty when no baseline is available.
     if (baseline != nullptr) {
         const auto speedup = baseline->median / median;
         std::cout << speedup << ',';

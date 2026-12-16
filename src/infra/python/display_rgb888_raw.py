@@ -61,6 +61,7 @@ def prompt_raw_path() -> Path:
 
 
 def parse_rgb888(raw_path: Path, hsize: int, vsize: int) -> Image.Image:
+    """Require a whole, unpadded frame before interpreting the byte order."""
     raw_data = raw_path.read_bytes()
     expected_size = hsize * vsize * BYTES_PER_PIXEL
 

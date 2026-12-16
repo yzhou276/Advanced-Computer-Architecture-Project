@@ -23,6 +23,7 @@ void run_row_workers(std::size_t threads, const Work& work) {
 
     std::array<std::thread, 6> workers;
     std::size_t started = 0;
+
     try {
         for (; started < threads; ++started) {
             workers[started] = std::thread(work, height * started / threads,

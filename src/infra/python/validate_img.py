@@ -66,6 +66,7 @@ def main():
 
     with image:
         print(f"PASS: {args.image} is a {WIDTH} x {HEIGHT} RGB888 PNG")
+        # Print opposite corners so orientation and RGB channel order can be checked.
         print_corner(image, "Top-left 3 x 3", 0, 0)
         print_corner(image, "Bottom-right 3 x 3", WIDTH - 3, HEIGHT - 3)
     return 0

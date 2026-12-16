@@ -1,6 +1,6 @@
 /**
  * @file sobel_cuda.hpp
- * @brief Basic CUDA processor with persistent global-memory buffers.
+ * @brief CUDA pipeline variants with persistent device buffers.
  */
 #ifndef SOBEL_CUDA_HPP
 #define SOBEL_CUDA_HPP

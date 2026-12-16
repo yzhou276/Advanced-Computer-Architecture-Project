@@ -10,6 +10,8 @@
 
 namespace processor {
 
+// Both calls complete their assigned rows before returning to the caller.
+
 /**
  * @brief Convert a packed RGB888 frame, joining workers before returning.
  * @param rgb Input buffer of 921600 bytes.

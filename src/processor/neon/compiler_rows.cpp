@@ -7,7 +7,8 @@
 namespace processor {
 namespace {
 
-// Each build uses the same arithmetic, buffer contract, and row boundaries.
+// Scalar, auto-vectorized, and OpenMP SIMD objects share these row bodies.
+// Their separate build flags isolate the effect of vectorization.
 void grayscale_row(const std::uint8_t* __restrict__ rgb, std::uint8_t* __restrict__ gray,
                    int columns) {
 #ifdef PROCESSOR_OMP_SIMD
