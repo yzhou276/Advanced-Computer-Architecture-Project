@@ -1,0 +1,85 @@
+mode,stage,mean_ms,median_ms,mean_based_fps,median_based_fps,median_speedup,median_efficiency_pct,requested_threads,actual_threads,vectorization,schedule,region,trials,warmups,compiler_flags,scalar_relative_speedup,normalized_scaling_speedup,scaling_efficiency_pct
+serial,grayscale,0.5435,0.5412,1840.0233,1847.6143,1.0000,,1,1,existing,none,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2",0.8702,,
+serial,sobel,1.4938,1.4904,669.4124,670.9689,1.0000,,1,1,existing,none,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2",0.9634,,
+serial,combined,2.0373,2.0355,490.8412,491.2856,1.0000,,1,1,existing,none,serial,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2",0.9381,,
+scalar,grayscale,0.4722,0.4710,2117.6769,2123.1603,1.1491,,1,1,disabled,none,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize",1.0000,,
+scalar,sobel,1.4398,1.4359,694.5377,696.4433,1.0380,,1,1,disabled,none,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize",1.0000,,
+scalar,combined,1.9120,1.9095,523.0065,523.6966,1.0660,,1,1,disabled,none,serial,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize",1.0000,,
+auto_vectorized,grayscale,0.1243,0.1240,8046.0750,8062.1105,4.3635,,1,1,compiler,none,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -ftree-vectorize",3.7972,,
+auto_vectorized,sobel,0.3774,0.3763,2649.5222,2657.1999,3.9602,,1,1,compiler,none,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -ftree-vectorize",3.8154,,
+auto_vectorized,combined,0.5017,0.5004,1993.1804,1998.3813,4.0677,,1,1,compiler,none,serial,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -ftree-vectorize",3.8159,,
+omp_simd,grayscale,0.1247,0.1244,8020.1343,8041.3648,4.3523,,1,1,omp-simd,none,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -ftree-vectorize -fopenmp-simd",3.7875,,
+omp_simd,sobel,0.3777,0.3761,2647.3753,2659.0158,3.9629,,1,1,omp-simd,none,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -ftree-vectorize -fopenmp-simd",3.8180,,
+omp_simd,combined,0.5024,0.5005,1990.3714,1998.1298,4.0671,,1,1,omp-simd,none,serial,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -ftree-vectorize -fopenmp-simd",3.8154,,
+neon,grayscale,0.1175,0.1170,8507.7321,8547.2277,4.6261,,1,1,neon,none,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize",4.0257,,
+neon,sobel,0.3526,0.3518,2836.0353,2842.5969,4.2366,,1,1,neon,none,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize",4.0816,,
+neon,combined,0.4701,0.4688,2127.0031,2133.0148,4.3417,,1,1,neon,none,serial,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize",4.0730,,
+std-thread,grayscale,1.4218,1.3352,703.3537,748.9478,0.4054,40.5359,1,1,existing,row-blocks,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",0.3528,1.0000,100.0000
+std-thread,sobel,1.8356,1.7209,544.7671,581.1013,0.8661,86.6063,1,1,existing,row-blocks,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",0.8344,1.0000,100.0000
+std-thread,combined,3.2574,3.1214,306.9927,320.3732,0.6521,65.2112,1,1,existing,row-blocks,separate,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",0.6118,1.0000,100.0000
+std-thread,grayscale,0.6649,0.6402,1503.9088,1562.0058,0.8454,42.2709,2,2,existing,row-blocks,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",0.7357,2.0856,104.2800
+std-thread,sobel,0.8806,0.8413,1135.6247,1188.6840,1.7716,88.5797,2,2,existing,row-blocks,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",1.7068,2.0456,102.2786
+std-thread,combined,1.5455,1.4911,647.0370,670.6526,1.3651,68.2549,2,2,existing,row-blocks,separate,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",1.2806,2.0933,104.6674
+std-thread,grayscale,0.4883,0.4811,2047.7404,2078.5354,1.1250,37.4994,3,3,existing,row-blocks,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",0.9790,2.7753,92.5091
+std-thread,sobel,0.6938,0.6735,1441.3267,1484.8174,2.2129,73.7648,3,3,existing,row-blocks,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",2.1320,2.5552,85.1726
+std-thread,combined,1.1821,1.1605,845.9175,861.6894,1.7539,58.4649,3,3,existing,row-blocks,separate,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",1.6454,2.6896,89.6548
+std-thread,grayscale,0.3885,0.3704,2573.9981,2699.5581,1.4611,36.5276,4,4,existing,row-blocks,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",1.2715,3.6045,90.1117
+std-thread,sobel,0.5792,0.5357,1726.3758,1866.5980,2.7819,69.5486,4,4,existing,row-blocks,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",2.6802,3.2122,80.3043
+std-thread,combined,0.9677,0.9171,1033.3260,1090.3639,2.2194,55.4852,4,4,existing,row-blocks,separate,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",2.0821,3.4034,85.0855
+std-thread,grayscale,0.3592,0.3689,2783.7637,2710.7985,1.4672,24.4531,6,6,existing,row-blocks,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",1.2768,3.6195,60.3246
+std-thread,sobel,0.4741,0.4512,2109.0693,2216.3808,3.3033,55.0542,6,6,existing,row-blocks,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",3.1824,3.8141,63.5684
+std-thread,combined,0.8334,0.8217,1199.9491,1216.9218,2.4770,41.2836,6,6,existing,row-blocks,separate,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -pthread",2.3237,3.7985,63.3075
+openmp,grayscale,0.4752,0.4745,2104.4222,2107.6992,1.1408,114.0768,1,1,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",0.9927,1.0000,100.0000
+openmp,sobel,1.3869,1.3837,721.0320,722.6817,1.0771,107.7072,1,1,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",1.0377,1.0000,100.0000
+openmp,combined,1.8606,1.8581,537.4742,538.1960,1.0955,109.5485,1,1,existing,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",1.0277,1.0000,100.0000
+openmp,grayscale,0.2442,0.2436,4094.5972,4105.7308,2.2222,111.1090,2,2,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",1.9338,1.9480,97.3984
+openmp,sobel,0.7019,0.7003,1424.6544,1428.0563,2.1283,106.4175,2,2,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",2.0505,1.9761,98.8026
+openmp,combined,0.9436,0.9413,1059.7919,1062.4136,2.1625,108.1259,2,2,existing,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",2.0287,1.9740,98.7014
+openmp,grayscale,0.1664,0.1660,6011.3699,6023.2618,3.2600,108.6674,3,3,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",2.8369,2.8577,95.2581
+openmp,sobel,0.4760,0.4749,2100.7567,2105.7109,3.1383,104.6105,3,3,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",3.0235,2.9137,97.1249
+openmp,combined,0.6396,0.6381,1563.5237,1567.1402,3.1899,106.3292,3,3,existing,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",2.9925,2.9118,97.0613
+openmp,grayscale,0.1250,0.1246,8001.1777,8024.8449,4.3434,108.5839,4,4,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",3.7797,3.8074,95.1849
+openmp,sobel,0.3572,0.3564,2799.2262,2806.1038,4.1822,104.5542,4,4,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",4.0292,3.8829,97.0726
+openmp,combined,0.4798,0.4783,2084.4027,2090.6375,4.2554,106.3861,4,4,existing,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",3.9921,3.8845,97.1132
+openmp,grayscale,0.1017,0.1010,9835.7079,9901.3822,5.3590,107.1802,5,5,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",4.6635,4.6977,93.9544
+openmp,sobel,0.2884,0.2865,3467.7273,3490.7060,5.2025,104.0497,5,5,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",5.0122,4.8302,96.6042
+openmp,combined,0.3873,0.3852,2582.0904,2595.8384,5.2838,105.6753,5,5,existing,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",4.9568,4.8232,96.4644
+openmp,grayscale,0.0913,0.0851,10955.1064,11747.5683,6.3582,105.9706,6,6,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",5.5331,5.5736,92.8941
+openmp,sobel,0.2493,0.2399,4011.9991,4168.1776,6.2122,103.5363,6,6,existing,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",5.9849,5.7677,96.1276
+openmp,combined,0.3334,0.3227,2999.2196,3098.5366,6.3070,105.1166,6,6,existing,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O2 -fopenmp",5.9167,5.7573,95.9544
+openmp_scalar,grayscale,0.4785,0.4766,2089.9605,2098.3585,1.1357,113.5712,1,1,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",0.9883,1.0000,100.0000
+openmp_scalar,sobel,1.4452,1.4418,691.9654,693.5539,1.0337,103.3660,1,1,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",0.9959,1.0000,100.0000
+openmp_scalar,combined,1.9238,1.9201,519.7974,520.8127,1.0601,106.0102,1,1,disabled,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",0.9945,1.0000,100.0000
+openmp_scalar,grayscale,0.2458,0.2447,4068.0598,4085.8686,2.2114,110.5715,2,2,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",1.9244,1.9472,97.3587
+openmp_scalar,sobel,0.7305,0.7274,1368.8636,1374.8407,2.0490,102.4519,2,2,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",1.9741,1.9823,99.1156
+openmp_scalar,combined,0.9736,0.9697,1027.1123,1031.2787,2.0991,104.9572,2,2,disabled,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",1.9692,1.9801,99.0067
+openmp_scalar,grayscale,0.1670,0.1666,5989.5579,6002.4370,3.2487,108.2917,3,3,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",2.8271,2.8605,95.3513
+openmp_scalar,sobel,0.4944,0.4937,2022.7885,2025.5913,3.0189,100.6302,3,3,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",2.9085,2.9206,97.3532
+openmp_scalar,combined,0.6583,0.6573,1519.1081,1521.2874,3.0965,103.2181,3,3,disabled,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",2.9049,2.9210,97.3662
+openmp_scalar,grayscale,0.1256,0.1250,7959.5027,8000.1920,4.3300,108.2503,4,4,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",3.7681,3.8126,95.3149
+openmp_scalar,sobel,0.3722,0.3709,2686.7238,2696.4135,4.0187,100.4672,4,4,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",3.8717,3.8878,97.1955
+openmp_scalar,combined,0.4972,0.4953,2011.3903,2018.7868,4.1092,102.7298,4,4,disabled,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",3.8549,3.8762,96.9056
+openmp_scalar,grayscale,0.1014,0.1009,9863.6341,9913.9469,5.3658,107.3162,5,5,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",4.6694,4.7246,94.4924
+openmp_scalar,sobel,0.2989,0.2981,3346.1558,3354.6803,4.9998,99.9951,5,5,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",4.8169,4.8369,96.7388
+openmp_scalar,combined,0.3982,0.3970,2511.4788,2518.6379,5.1266,102.5325,5,5,disabled,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",4.8093,4.8360,96.7195
+openmp_scalar,grayscale,0.0876,0.0852,11413.9059,11743.1537,6.3558,105.9308,6,6,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",5.5310,5.5964,93.2725
+openmp_scalar,sobel,0.2527,0.2494,3957.6663,4009.8482,5.9762,99.6034,6,6,disabled,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",5.7576,5.7816,96.3599
+openmp_scalar,combined,0.3385,0.3326,2953.8612,3006.7140,6.1201,102.0016,6,6,disabled,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",5.7413,5.7731,96.2187
+openmp_neon,grayscale,0.1227,0.1226,8149.4737,8154.6779,4.4136,441.3626,1,1,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",3.8408,1.0000,100.0000
+openmp_neon,sobel,0.3569,0.3560,2802.2175,2808.6259,4.1859,418.5925,1,1,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",4.0328,1.0000,100.0000
+openmp_neon,combined,0.4796,0.4784,2085.1829,2090.2180,4.2546,425.4589,1,1,neon,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",3.9913,1.0000,100.0000
+openmp_neon,grayscale,0.0657,0.0656,15228.3143,15250.8769,8.2544,412.7181,2,2,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",7.1831,1.8702,93.5100
+openmp_neon,sobel,0.1828,0.1825,5470.3952,5479.3620,8.1663,408.3171,2,2,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",7.8676,1.9509,97.5452
+openmp_neon,combined,0.2461,0.2457,4063.1171,4070.4348,8.2853,414.2636,2,2,neon,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",7.7725,1.9474,97.3687
+openmp_neon,grayscale,0.0459,0.0458,21766.3275,21852.1918,11.8272,394.2416,3,3,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",10.2923,2.6797,89.3237
+openmp_neon,sobel,0.1251,0.1246,7991.3970,8022.7847,11.9570,398.5671,3,3,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",11.5197,2.8565,95.2160
+openmp_neon,combined,0.1684,0.1679,5939.1146,5956.7067,12.1247,404.1578,3,3,neon,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",11.3743,2.8498,94.9934
+openmp_neon,grayscale,0.0349,0.0348,28631.1204,28748.0236,15.5595,388.9884,4,4,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",13.5402,3.5253,88.1335
+openmp_neon,sobel,0.0945,0.0943,10585.8376,10603.5543,15.8033,395.0837,4,4,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",15.2253,3.7754,94.3838
+openmp_neon,combined,0.1279,0.1275,7817.5490,7841.5997,15.9614,399.0347,4,4,neon,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",14.9736,3.7516,93.7893
+openmp_neon,grayscale,0.0290,0.0288,34446.2741,34721.0166,18.7924,375.8470,5,5,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",16.3535,4.2578,85.1561
+openmp_neon,sobel,0.0771,0.0765,12974.0280,13074.8009,19.4864,389.7290,5,5,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",18.7737,4.6552,93.1046
+openmp_neon,combined,0.1039,0.1036,9624.6133,9656.6109,19.6558,393.1160,5,5,neon,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",18.4393,4.6199,92.3981
+openmp_neon,grayscale,0.0254,0.0250,39375.8875,39960.0400,21.6279,360.4652,6,6,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",18.8210,4.9003,81.6710
+openmp_neon,sobel,0.0652,0.0648,15333.0527,15424.0059,22.9877,383.1277,6,6,neon,static,standalone,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",22.1468,5.4917,91.5276
+openmp_neon,combined,0.0886,0.0878,11291.1014,11387.9652,23.1799,386.3322,6,6,neon,static,shared,1000,10,"-std=c++17 -mcpu=cortex-a78ae -O3 -fno-tree-loop-vectorize -fno-tree-slp-vectorize -fopenmp",21.7453,5.4482,90.8036

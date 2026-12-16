@@ -1,0 +1,115 @@
+GPU: Orin, compute capability 8.7, integrated=1, SMs=8, warp=32, max threads/block=1024, max threads/SM=1536, shared bytes/block=49152
+Max block 1024x1024x64, max grid 2147483647x65535x65535, free/total global bytes 5126705152/7976833024, concurrent kernels=1, copy engines=2, CUDA driver/runtime=12060/12060, NVCC 12.6.68
+640 x 480 RGB888, src/img/original/JWST_first_image_640x480_rgb888.raw, CUDA target sm_87, host compiler 11.4.0, 1000 trials and 100 warmups per timing scope
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 8x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 8x8 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 8x8 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+controlled scalar: mismatches gray=0 sobel=0 edges=0
+OpenMP + NEON: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 16x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 16x8 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 16x8 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 16x16 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 16x16 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 16x16 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 32x4 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 32x4 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 32x4 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 32x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 32x8 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 32x8 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 32x16 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 32x16 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw basic block 32x16 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 8x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 8x8 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 8x8 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 16x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 16x8 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 16x8 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 16x16 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 16x16 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 16x16 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 32x4 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 32x4 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 32x4 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 32x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 32x8 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 32x8 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 32x16 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 32x16 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled block 32x16 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 2 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 2 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 2 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 4 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 4 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 4 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 8 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 8 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 16x8 factor 8 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 2 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 2 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 2 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 4 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 4 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 4 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 8 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 8 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened block 32x4 factor 8 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 2 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 2 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 2 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 4 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 4 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 4 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 8 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 8 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 16x8 factor 8 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 2 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 2 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 2 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 4 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 4 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 4 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 8 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 8 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw coarsened_sobel block 32x4 factor 8 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 16x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 16x8 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 16x8 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 16x8 factor 2 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 16x8 factor 2 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 16x8 factor 2 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 16x8 factor 4 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 16x8 factor 4 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 16x8 factor 4 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 32x4 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 32x4 factor 1 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 32x4 factor 1 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 32x4 factor 2 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 32x4 factor 2 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 32x4 factor 2 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 32x4 factor 4 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 32x4 factor 4 standalone grayscale: mismatches gray=0
+src/img/original/JWST_first_image_640x480_rgb888.raw tiled_coarsened block 32x4 factor 4 standalone Sobel: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw fused_naive block 16x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw fused_naive block 16x16 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw fused_naive block 32x4 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw fused_naive block 32x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw fused_tiled block 16x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw fused_tiled block 16x16 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw fused_tiled block 32x4 factor 1 combined: mismatches gray=0 sobel=0 edges=0
+src/img/original/JWST_first_image_640x480_rgb888.raw fused_tiled block 32x8 factor 1 combined: mismatches gray=0 sobel=0 edges=0
